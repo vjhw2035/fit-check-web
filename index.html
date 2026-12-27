@@ -1,0 +1,1713 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>내 사진으로 사이즈 고르기 | fit-check</title>
+<meta name="description" content="내 몸 치수와 쇼핑몰 사이즈표를 비교해 맞는 사이즈를 골라 줘요. 사진은 브라우저 안에서만 써요.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.jsdelivr.net/npm/@mediapipe/; style-src 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://cdn.jsdelivr.net/npm/@mediapipe/ https://storage.googleapis.com/mediapipe-models/; form-action 'none'; base-uri 'none'">
+<link rel="icon" href="favicon.ico">
+<style>
+/* ===== 기본 ===== */
+:root{--bg:#f6f5f2;--panel:#fff;--line:#e3e1dc;--text:#1f1f1f;--muted:#6b6b6b;--accent:#2f5fd0;--good:#15803d;--warn:#b45309;--bad:#b91c1c}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,"Malgun Gothic","Apple SD Gothic Neo",sans-serif;background:var(--bg);color:var(--text);font-size:14px}
+.app{display:grid;grid-template-columns:420px 1fr;height:100vh}
+aside{overflow:auto;padding:16px;border-right:1px solid var(--line);background:var(--panel)}
+main{display:flex;flex-direction:column;min-width:0;min-height:0}
+h1{font-size:18px;margin:0 0 4px}
+h2{font-size:14px;margin:0 0 8px}
+section{border:1px solid var(--line);border-radius:10px;padding:12px;margin:12px 0}
+.hint{color:var(--muted);font-size:12px;line-height:1.55;margin:4px 0 8px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0}
+label{display:inline-flex;align-items:center;gap:4px}
+input[type=number],input[type=text]{width:58px;padding:4px 5px;border:1px solid var(--line);border-radius:6px;font:inherit}
+textarea{width:100%;height:70px;border:1px solid var(--line);border-radius:6px;font:12px/1.4 monospace;padding:6px}
+button{font:inherit;padding:5px 10px;border:1px solid var(--line);border-radius:6px;background:#fff;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+button:disabled{opacity:.45;cursor:not-allowed}
+.tabs{display:flex;gap:4px}
+.tabs button.on{background:var(--text);color:#fff;border-color:var(--text)}
+/* ===== 표 ===== */
+table{border-collapse:collapse;width:100%;font-size:12px}
+th,td{border-bottom:1px solid var(--line);padding:3px 1px;text-align:center}
+th{font-weight:600;color:var(--muted)}
+table.sizes{table-layout:fixed}
+table.sizes th:nth-child(1),table.sizes th:nth-child(2){width:27px}
+table.sizes th:nth-child(3){width:38px}
+table.sizes th:nth-child(4){width:48px}
+table.sizes td input[type=number],table.sizes td input[type=text]{padding:4px 0;font-size:11.5px;letter-spacing:-.3px}
+table.sizes th:last-child{width:22px}
+td input[type=number],td input[type=text]{width:100%;min-width:0;padding:4px 1px;font-size:12px;text-align:center}
+td input[type=number]{-moz-appearance:textfield}
+td input::-webkit-inner-spin-button,td input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+td button{padding:2px 5px}
+th[title]{cursor:help;text-decoration:underline dotted}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#222;color:#fff;padding:8px 14px;border-radius:8px;font-size:13px;z-index:20;max-width:90vw}
+.toast[hidden]{display:none}
+.swatch{display:inline-block;width:10px;height:10px;border-radius:2px;vertical-align:middle}
+.plus{color:var(--bad)}.minus{color:var(--accent)}
+/* ===== 기준점 ===== */
+.pts{display:grid;grid-template-columns:1fr auto;gap:2px 8px;font-size:12px}
+.pts .ok{color:var(--good)}.pts .no{color:var(--muted)}
+.pts button{padding:1px 6px;font-size:11px}
+/* ===== 캔버스 영역 ===== */
+.bar{padding:10px 16px;border-bottom:1px solid var(--line);background:var(--panel);min-height:44px;display:flex;align-items:center;gap:10px}
+.bar.pick{background:#fff7d6}
+.bar.tools{min-height:0;padding:6px 16px;gap:6px 12px;font-size:13px;white-space:nowrap;flex-wrap:wrap}
+.bar.tools button{margin-left:auto}
+.bar.tools input:disabled+span{opacity:.45;cursor:not-allowed}
+.work{flex:1;display:flex;min-height:0}
+.side{width:300px;flex:none;overflow:auto;border-left:1px solid var(--line);background:var(--panel);padding:12px 14px}
+.sizepick{display:flex;flex-wrap:wrap;gap:4px;margin:0 0 6px}
+.sizepick button.on{background:var(--text);color:#fff;border-color:var(--text)}
+.steps{display:flex;gap:4px;margin:8px 0 0;font-size:12px}
+.steps span{flex:1;text-align:center;padding:4px 2px;border-radius:6px;background:#f0efeb;color:var(--muted)}
+.steps span.done{background:#e3f3e8;color:var(--good)}
+.steps span.now{background:#fff7d6;color:var(--warn);font-weight:600}
+td input.bad{border-color:var(--bad);background:#fdecec}
+.alert{border:1px solid #f1b7b7;background:#fdf0f0;color:#8a1c1c;border-radius:8px;padding:8px 10px;font-size:13px;line-height:1.55;margin:8px 0}
+#gHint{min-height:3.2em}
+.stage{flex:1;display:flex;align-items:center;justify-content:center;overflow:hidden;padding:12px;min-height:0}
+canvas{touch-action:pan-y;box-shadow:0 1px 6px rgba(0,0,0,.12);background:#fff}
+.empty{color:var(--muted);text-align:center;line-height:1.8}
+/* ===== 결과 ===== */
+.result p{margin:4px 0;line-height:1.5}
+.result b{display:inline-block;min-width:70px}
+.warnmsg{color:var(--warn);font-size:12px}
+.reco{border:1px solid #b9d3f0;background:#f1f7fe;border-radius:8px;padding:8px 10px;margin:8px 0}
+.reco p{margin:3px 0}
+@media (max-width:900px){.app{grid-template-columns:1fr;height:auto}main{height:auto}.work{flex-direction:column}.stage{height:75vh;flex:none}.side{width:auto;border-left:0;border-top:1px solid var(--line)}}
+/* ===== 정리된 화면 ===== */
+.app{grid-template-columns:minmax(300px,360px) 1fr}
+aside{padding:18px 18px 28px}
+h1{font-size:17px;letter-spacing:-.2px}
+section{border:0;border-radius:0;padding:0;margin:0}
+.fold{border-top:1px solid var(--line);margin-top:14px;padding-top:12px}
+.fold>summary,.sub>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px}
+summary::-webkit-details-marker{display:none}
+.fold>summary::after,.sub>summary::after{content:"";width:6px;height:6px;margin:0 3px 0 auto;border:solid var(--muted);border-width:0 1.5px 1.5px 0;transform:rotate(45deg);flex:none;transition:transform .15s}
+.fold[open]>summary::after,.sub[open]>summary::after{transform:rotate(-135deg)}
+summary:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
+.fold>summary b{font-size:14px;flex:none}
+.fold>summary span{color:var(--muted);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sub{margin-top:10px}
+.sub>summary{color:var(--muted);font-size:13px;padding:5px 0}
+.sub>summary:hover{color:var(--text)}
+.sub[open]>summary{color:var(--text)}
+.fields{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:10px 0 8px}
+.fields.two{grid-template-columns:1fr 1fr}
+.fields label{display:block;font-size:12px;color:var(--muted)}
+.fields input,.fields select{display:block;width:100%;margin-top:3px;padding:6px;color:var(--text);font-size:14px}
+select{border:1px solid var(--line);border-radius:6px;background:#fff;font:inherit;padding:5px}
+input[type=file]{max-width:100%;font-size:12px;color:var(--muted)}
+input[type=file]::file-selector-button{font:inherit;padding:5px 10px;margin-right:8px;border:1px solid var(--line);border-radius:6px;background:#fff;cursor:pointer}
+#tabs{background:#f0efeb;border-radius:8px;padding:3px;margin:10px 0}
+#tabs button{flex:1;border:0;background:none;padding:5px}
+#tabs button.on{background:#fff;color:var(--text);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.12)}
+button.link{border:0;background:none;color:var(--muted);padding:4px 6px}
+button.link:hover{color:var(--accent)}
+#gHint{min-height:0}
+.side[hidden],.sizepick[hidden],.row[hidden]{display:none}
+aside:has(#tblSec[open]) #itemRow{display:flex}
+.top{display:flex;align-items:center;justify-content:space-between}
+.guide{display:block;width:100%;text-align:left;margin:12px 0 14px;padding:10px 12px;border:0;border-radius:8px;background:#eaf0fd;color:#1f3f94;font-size:13px;line-height:1.5}
+.guide:hover{background:#dfe8fc}
+.guide b{display:block;font-size:12px;font-weight:600;opacity:.75}
+.fold>summary{min-height:26px}
+.fold i{flex:none;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:#efeeea;color:var(--muted);font:600 12px/1 inherit;font-style:normal}
+.fold i.done{background:#e3f3e8;color:var(--good)}
+.fold i.now{background:var(--accent);color:#fff}
+.next{margin-left:auto}
+.app.wide{grid-template-columns:1fr}.app.wide aside{display:none}
+#menuOn{position:fixed;left:12px;bottom:12px;z-index:5;box-shadow:0 1px 4px rgba(0,0,0,.18)}
+.fold[open]>summary span{visibility:hidden}
+.fields{align-items:end}
+.bar:not(.pick):not(.tools){display:none}
+.bar.tools{padding:10px 16px;gap:8px 16px}
+.bar.tools button{margin-left:0}
+.bar.tools .gap{flex:1}
+.stage{padding:16px}
+.side{width:290px;padding:18px}
+.reco{border:0;background:none;padding:0;margin:0 0 14px}
+.reco .big{font-size:26px;font-weight:700;letter-spacing:-.5px;margin:0 0 2px;line-height:1.25}
+.reco .big small{font-size:13px;font-weight:400;color:var(--muted);letter-spacing:0;margin-left:6px}
+.sizepick{margin:0 0 14px;gap:6px}
+.fit{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:0 0 6px;line-height:1.45}
+.fit dt{color:var(--muted)}.fit dd{margin:0}
+.result h3{font-size:13px;margin:0 0 8px}
+@media (max-width:760px){#menuOff{display:none}}
+#pasteAlt{gap:0;margin:0 -6px}
+button[hidden]{display:none}
+@media (max-width:1000px){.app{grid-template-columns:300px 1fr}.side{width:240px;padding:14px}}
+@media (max-width:760px){.app{grid-template-columns:1fr}.side{width:auto}}
+/* ===== 웹 첫 화면 ===== */
+.intro{margin:10px 0 0;padding:14px;border:1px solid #cfdcf8;border-radius:10px;background:linear-gradient(#f5f8ff,#eaf0fd)}
+.intro[hidden],.guide[hidden]{display:none}
+.intro p{margin:0 0 10px;line-height:1.55}
+.intro button{width:100%;padding:10px;font-weight:600}
+.ref{margin-top:14px;padding-top:10px;border-top:1px solid var(--line);font-size:12px;line-height:1.55;color:var(--muted)}
+.result .ref b{display:inline;min-width:0;color:var(--text)}
+@media (max-width:900px){.app{grid-template-columns:1fr}aside{border-right:0;border-bottom:1px solid var(--line)}.side{width:auto}.stage{height:56vh}#menuOff{display:none}
+  .bar.pick{position:sticky;top:0;z-index:4}
+  .app input:not([type=range]):not([type=checkbox]):not([type=radio]),.app select,.app textarea{font-size:16px}
+  #sizeSec #tblSec{overflow-x:auto}table.sizes{min-width:560px}table.sizes th:nth-child(3){width:52px}table.sizes th:nth-child(4){width:76px}
+  button{min-height:38px}.pts button{min-height:32px}td button{min-height:0}}
+</style>
+</head>
+<body>
+<div class="app">
+<aside>
+  <div class="top"><h1>내 사진으로 사이즈 고르기</h1><button id="menuOff" class="link" title="왼쪽 메뉴를 접고 사진을 크게 봐요">메뉴 접기</button></div>
+  <div class="intro" id="intro"></div>
+  <button class="guide" id="guide"></button>
+
+  <!-- 1. 내 정보 -->
+  <details class="fold" id="meSec" name="step" open>
+    <summary><i></i><b>내 정보</b><span id="meSum"></span></summary>
+    <div class="row"><input type="file" id="photo" accept="image/*" aria-label="내 전신 사진"></div>
+    <div class="hint">정면, 차렷 자세, 머리부터 발끝까지 나온 사진. 팔은 몸에서 조금 떼고, 붙는 옷이 좋아요.</div>
+    <div class="hint"><b>사진과 치수는 이 브라우저 안에서만 써요.</b> 사진을 올리면 기준점을 찾는 모델(약 28MB)을 처음 한 번 받아요.</div>
+    <details class="sub"><summary>어디에서 무엇을 받나요?</summary>
+      <div class="hint">계산과 저장은 모두 이 브라우저에서 하고, 사진과 치수를 서버로 보내지 않아요. 외부 접속은 구글의 MediaPipe를 받을 때뿐이에요: 프로그램은 <b>cdn.jsdelivr.net</b>, 모델은 <b>storage.googleapis.com</b>. 보통의 웹 접속처럼 그 서버에는 IP 주소가 보여요.</div>
+    </details>
+    <div class="fields">
+      <label>키 (cm)<input type="number" data-k="height"></label>
+      <label>가슴 둘레<input type="number" data-b="chest"></label>
+      <label title="바지를 입는 높이(허리밴드 윗선)에서 잰 둘레. 배꼽이나 가장 가는 곳에서 재면 바지가 작게 추천돼요">허리 둘레<input type="number" data-b="waist"></label>
+      <label>엉덩이<input type="number" data-b="hip"></label>
+    </div>
+    <div class="hint" style="margin-top:0">허리는 바지를 입는 높이에서 재 주세요.</div>
+    <div class="fields two">
+      <label title="사이즈 추천 기준. 같은 옷도 원하는 핏에 따라 추천 사이즈가 달라져요">원하는 핏<select data-b="pref"><option value="regular">레귤러</option><option value="snug">몸에 맞게</option><option value="loose">여유 있게</option></select></label>
+      <label title="바지 사이즈 추천에만 써요. 벨트로 조여 입으면 허리가 4~8cm 남는 사이즈를 골라요">바지 허리<select data-b="waistFit"><option value="">맞게</option><option value="belt">벨트로 조여 입음</option></select></label>
+    </div>
+    <div class="hint" id="autoMsg"></div>
+    <div class="warnmsg" id="inseamMsg"></div>
+    <details class="sub" id="ptSec">
+      <summary>기준점과 자세한 치수</summary>
+      <div class="row"><button id="autoPts">자동으로 찍기</button><button id="pickAll">직접 찍기</button></div>
+      <div class="hint">찍은 점은 사진에서 끌어 옮길 수 있어요. 자동으로 안 되면 '직접 찍기'로 8개를 차례로 찍으면 돼요.</div>
+      <div class="pts" id="ptList"></div>
+      <div class="hint" id="photoMeas"></div>
+      <div class="fields two">
+        <label title="바지 허리를 허리 점보다 얼마나 올려 입는지. 위로 +, 아래로 −. 모든 바지에 적용돼요">바지 입는 높이 (허리 점 위 cm)<input type="number" data-b="pantsUp" step="0.5" placeholder="0"></label>
+        <label title="가랑이부터 바닥까지 다리 안쪽 길이. 바지는 허리 점에 맞춰 그리고, 이 값은 사진의 가랑이 점과 맞는지 확인하는 데 써요 (가랑이 점이 없을 때만 밑위 판정에 대신 씀)">다리 안쪽 길이 (cm, 선택)<input type="number" data-b="inseam"></label>
+      </div>
+    </details>
+    <div class="row"><button class="next" data-next="clothSec">다음</button></div>
+  </details>
+
+  <!-- 2. 옷 -->
+  <details class="fold" id="clothSec" name="step">
+    <summary><i></i><b>옷 고르기</b><span id="clothSum"></span></summary>
+    <div class="tabs" id="tabs"></div>
+    <div class="row">
+      <select id="savedList" style="flex:1;min-width:0" aria-label="저장된 옷"></select>
+      <button id="delItem" class="link">삭제</button>
+    </div>
+    <div class="row">
+      <button id="newItem">새 옷</button>
+    </div>
+    <details class="sub" id="gSec" open>
+      <summary>옷 사진</summary>
+      <div class="hint" id="gHint"></div>
+      <div id="gGuide"></div>
+      <div class="row"><input type="file" id="gFile" accept="image/*" style="flex:1" aria-label="옷 사진"></div>
+      <canvas id="gcv" style="width:100%;display:none;cursor:crosshair;background:repeating-conic-gradient(#eee 0 25%,#fff 0 50%) 0 0/16px 16px;border-radius:6px"></canvas>
+      <div id="gCtl" style="display:none">
+        <div class="row"><button id="gAuto">옷만 자동으로 남기기</button><button id="gClear" class="link">사진 빼기</button><span class="hint" style="margin:0" id="gAutoMsg"></span></div>
+        <details class="sub">
+          <summary>사진 다듬기</summary>
+          <div class="row">
+            <label><input type="radio" name="gmode" value="pts" checked> 점 찍기</label>
+            <label><input type="radio" name="gmode" value="erase"> 지우개</label>
+            <label><input type="radio" name="gmode" value="restore"> 복원</label>
+            <label>굵기 <input type="range" id="gBrush" min="4" max="60" value="18" style="width:70px"></label>
+          </div>
+          <div class="row">
+            <label>흰 배경 지우기 <input type="range" id="gTol" min="0" max="90" step="2" style="width:90px"></label>
+            <button id="gUndo">되돌리기</button>
+            <button id="gRepick">점 다시 찍기</button>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <div class="row"><button class="next" data-next="sizeSec">다음</button></div>
+  </details>
+
+  <!-- 3. 사이즈표 -->
+  <details class="fold" id="sizeSec" name="step">
+    <summary><i></i><b>사이즈표</b><span id="sizeSum"></span></summary>
+    <details class="sub" id="pasteSec" open>
+      <summary>사이즈표 붙여넣기</summary>
+      <textarea id="pasteBox" aria-label="사이즈표" placeholder="쇼핑몰의 표를 항목 이름까지 복사해 붙여넣기&#10;cm 총장 어깨너비 가슴단면 소매길이&#10;M 70 48 58 62"></textarea>
+      <div class="hint" id="pasteHint"></div>
+      <div class="row"><button id="pasteAuto" class="primary">표 적용</button></div>
+      <div id="pasteMsg"></div>
+      <div class="row" id="pasteAlt">
+        <button id="pasteApply" class="link" hidden>옷 실측표로 다시 읽기</button>
+        <button id="pasteBody" class="link" hidden>몸 치수 표로 다시 읽기</button>
+        <button id="labelBody" class="link" title="95·100, 76·82, 30·32인치처럼 사이즈 이름이 몸 둘레인 상품에서 쓰세요" hidden>사이즈 이름을 몸 둘레로 쓰기</button>
+      </div>
+    </details>
+
+    <details class="sub" id="tblSec">
+      <summary>실측표 보기와 고치기</summary>
+      <div class="hint"><b>단면</b>(펼쳐 잰 폭) 그대로 cm로 넣으세요. 겹쳐보기는 비교할 사이즈예요.</div>
+      <table id="sizeTable" class="sizes"></table>
+      <div class="row"><button id="addRow">+ 사이즈 추가</button></div>
+    </details>
+  </details>
+
+    <div class="row" id="itemRow">
+      <input type="text" id="itemName" title="" placeholder="옷 이름" style="flex:1;width:auto;padding:6px">
+      <button id="saveItem">저장</button>
+    </div>
+    <div class="warnmsg" id="dirtyMsg"></div>
+
+
+  <!-- 설정 -->
+  <details class="fold" id="setSec" name="step">
+    <summary><b>설정</b><span>표시, 기준 옷, 백업</span></summary>
+    <div class="row">
+      <label title="실측표로 그린 윤곽선"><input type="checkbox" id="outline"><span> 윤곽선</span></label>
+      <label><input type="checkbox" id="showPts"><span> 기준점</span></label>
+    </div>
+    <div class="row">
+      <label title="옷 사진이 없을 때 채우는 색">옷 색 <input type="color" id="color"></label>
+      <label title="옷 사진이 없을 때 채우는 진하기">투명도 <input type="range" id="opacity" min="0.1" max="0.9" step="0.05" style="width:110px"></label>
+    </div>
+    <details class="sub" id="refSec">
+      <summary>잘 맞는 내 옷과 비교</summary>
+      <div class="hint">핏이 마음에 드는 옷을 펼쳐 잰 값(단면). 사진에는 회색 점선으로 보여요.</div>
+      <table id="refTable" style="table-layout:fixed"></table>
+      <div class="row"><label><input type="checkbox" id="showRef"> 사진에 표시</label></div>
+    </details>
+    <details class="sub">
+      <summary>백업</summary>
+      <div class="hint">사진과 입력한 내용은 이 브라우저에 저장돼요. 여럿이 쓰는 컴퓨터라면 다 쓴 뒤 지워 주세요. 브라우저 기록을 지우면 함께 지워지니 가끔 파일로 내보내 두세요. <span id="saveState"></span></div>
+      <div class="row"><button id="exportBk">백업 내보내기</button><button id="importBtn">백업 불러오기</button><button id="wipe" class="link">저장된 내용 모두 지우기</button>
+        <input type="file" id="importBk" accept=".json,application/json" hidden></div>
+    </details>
+  </details>
+</aside>
+<button id="menuOn" title="왼쪽 메뉴 펴기" hidden>메뉴 펴기</button>
+
+<main>
+  <div class="bar" id="bar"></div>
+  <div class="bar tools">
+    <label title="다른 탭(상의·바지·아우터)에 넣은 옷도 겹쳐 입기"><input type="checkbox" id="layer"><span> 같이 입기</span></label>
+    <label title="겹쳐보기로 고른 사이즈를 좌우로 나란히"><input type="checkbox" id="cmp"><span> 나란히 비교</span></label>
+    <span class="gap"></span>
+    <button id="saveImg">이미지 저장</button>
+  </div>
+  <div class="work">
+    <div class="stage" id="stage">
+      <canvas id="cv"></canvas>
+      <div class="empty" id="empty"></div>
+    </div>
+    <div class="side result" id="side">
+      <div id="recoBox"></div>
+      <div class="sizepick" id="sizePick"></div>
+      <div id="result"></div>
+    </div>
+  </div>
+</main>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+
+<script>
+/* ===== 설정 ===== */
+const CATS = {
+  top:   { name:'상의',  cols:[['shoulder','어깨'],['chest','가슴'],['hem','밑단'],['length','총장'],['sleeve','소매'],['cuff','소매단']] },
+  outer: { name:'아우터', cols:[['shoulder','어깨'],['chest','가슴'],['hem','밑단'],['length','총장'],['sleeve','소매'],['cuff','소매단']] },
+  pants: { name:'바지',  cols:[['waist','허리'],['hip','엉덩이'],['thigh','허벅지'],['rise','밑위'],['hem','밑단'],['length','총장']] }
+};
+/* 표 머리 용어 설명 (마우스를 올리면 보임) */
+const COL_DESC = { shoulder:'어깨 봉제선 끝에서 끝까지', chest:'겨드랑이 아래 가슴 폭 (단면 = 펼쳐서 잰 한쪽 폭, 둘레의 절반)',
+  hem:'밑단 폭 (단면)', length:'옷 맨 위(목 뒤)부터 밑단까지', sleeve:'어깨 봉제선부터 소매 끝까지', cuff:'소매 끝 폭 (단면)',
+  waist:'허리 폭 (단면, 둘레의 절반)', hip:'엉덩이 폭 (단면)', thigh:'가랑이 바로 아래 허벅지 폭 (단면)',
+  rise:'허리선부터 가랑이 봉제선까지 길이 (앞밑위)' };
+const POINTS = [
+  ['head','정수리'],['foot','발바닥 (뒤꿈치가 바닥에 닿는 높이, 발끝 아님)'],
+  ['shL','어깨 끝 (사진 왼쪽)'],['shR','어깨 끝 (사진 오른쪽)'],
+  ['neck','옆목점 (목과 어깨가 만나는 곳)'],['wrist','손목 (한쪽)'],
+  ['waist','바지 입는 허리 높이'],['crotch','가랑이']
+];
+const SIZE_COLORS = ['#2563eb','#dc2626','#16a34a','#9333ea','#ea580c','#0891b2'];
+
+/* ===== 상태 / 저장 ===== */
+const blankSizes = () => ['S','M','L'].map(l=>({label:l,v:{},show:true}));
+const blankCat = () => ({ sizes:blankSizes(), primary:1, ref:{}, showRef:true, color:'#3b6fd4', name:'', saved:[] });
+const blankState = () => ({ height:'', body:{}, pts:{}, photo:null, cat:'top', opacity:0.4, cats:{top:blankCat(),outer:blankCat(),pants:blankCat()} });
+function normalize(d){
+  if(!d || !d.cats) return null;
+  Object.keys(CATS).forEach(k => { const c = d.cats[k] ??= blankCat(); c.saved ??= []; c.name ??= ''; c.sizes ??= blankSizes(); c.ref ??= {}; });
+  return d;
+}
+/* 저장소: IndexedDB(용량 넉넉). 옷 목록과 지금 옷이 같은 사진 객체를 공유해 한 번만 저장됨 */
+const IDB = {
+  db: null,
+  open(){ return this.db ??= new Promise((ok, no) => {
+    const r = indexedDB.open('fitcheck-web', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('kv');
+    r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
+  }); },
+  async get(k){ const db = await this.open(); return new Promise((ok, no) => { const q = db.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); }); },
+  async set(k, v){ const db = await this.open(); return new Promise((ok, no) => { const t = db.transaction('kv','readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = ok; t.onerror = () => no(t.error); }); }
+};
+async function loadState(){
+  try{ const d = normalize(await IDB.get('state')); if(d) return d; }catch(e){}
+  return blankState();
+}
+let S = blankState();
+let saveMsg = '', saveTimer = null;
+function save(){   // 연속 입력(드래그 등)은 0.3초 모아서 한 번에 저장
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => IDB.set('state', S).then(() => {
+      saveMsg = ''; $('saveState').textContent = `(${new Date().toTimeString().slice(0,5)} 저장됨)`; renderDirty(); },
+    () => { saveMsg = '저장에 실패했어요. 백업 내보내기로 따로 저장해 두세요.'; renderResult(); }), 300);
+}
+const C = () => S.cats[S.cat];
+const num = x => (x===''||x==null||isNaN(+x)) ? null : +x;
+const r1 = x => Math.round(x*10)/10;
+
+/* ===== 사진 ===== */
+const img = new Image();
+img.onload = () => { layout(); renderSteps(); };
+document.getElementById('photo').onchange = e => {
+  const f = e.target.files[0]; if(!f) return;
+  if(S.photo && !S.demo && Object.values(S.pts).some(Boolean) && !confirm('사진을 바꾸면 지금 찍은 기준점이 지워지고 새 사진에서 다시 찍어요. 계속할까요?')){ e.target.value = ''; return; }
+  const fr = new FileReader();
+  fr.onload = () => {
+    const t = new Image();
+    t.onload = () => {
+      const k = Math.min(1, 1400 / Math.max(t.width, t.height));
+      const c = document.createElement('canvas'); c.width = t.width*k; c.height = t.height*k;
+      c.getContext('2d').drawImage(t, 0, 0, c.width, c.height);
+      if(S.demo){ S = blankState(); touched = false; renderAll(); }
+      S.photo = c.toDataURL('image/jpeg', 0.85); S.pts = {};
+      save(); img.src = S.photo; renderPts(); renderResult();
+      img.decode().then(() => autoPoints()).then(ok => { if(!ok) startPick(0); });   // 자동 실패 시 직접 찍기
+    };
+    t.onerror = () => alert('이 사진 파일은 열 수 없어요. JPG나 PNG로 바꿔서 올려 주세요.');
+    t.src = fr.result;
+  };
+  fr.readAsDataURL(f);
+};
+
+/* ===== 기하 계산 ===== */
+function base(){
+  const p = S.pts, h = num(S.height);
+  if(!p.head || !p.foot || !h) return null;
+  const s = (p.foot.y - p.head.y) / h;               // px per cm
+  if(s <= 0) return null;
+  const b = { s, cx:null, shY:null, bodyHalf:null };
+  if(p.shL && p.shR){ b.cx=(p.shL.x+p.shR.x)/2; b.shY=(p.shL.y+p.shR.y)/2; b.bodyHalf=Math.abs(p.shR.x-p.shL.x)/2; }
+  return b;
+}
+
+function poly(pts){ const P=new Path2D(); pts.forEach((q,i)=> i?P.lineTo(q.x,q.y):P.moveTo(q.x,q.y)); P.closePath(); return P; }
+
+function topShape(v, b, isOuter){
+  const p = S.pts;
+  if(!b || b.cx==null || !p.neck || !p.wrist || !v.chest || !v.length) return null;
+  const { s, cx, shY, bodyHalf } = b;
+  const gHalf = (v.shoulder || bodyHalf*2/s) / 2 * s;
+  const neckHalf = Math.max(Math.abs(p.neck.x - cx), 5*s), neckY = p.neck.y;
+  const sw = Math.sign(p.wrist.x - cx) || 1;
+  const ao = { x:cx + sw*bodyHalf, y:shY };
+  let dx = p.wrist.x - ao.x, dy = p.wrist.y - ao.y;
+  const armLen = Math.hypot(dx, dy) || 1; dx/=armLen; dy/=armLen;
+  // 입으면 옆선이 몸 두께만큼 뒤로 감겨서 정면 폭 = 단면 − 0.57 × (몸 두께 + 2cm) (단면을 트랙 모양으로 봄: 둘레 = 2(W−d) + πd)
+  // 몸 두께 ≈ 둘레 × 0.22 (옆모습 사진으로 확인), 둘레가 없으면 단면 × 0.42. 단면의 0.7배 아래로는 줄이지 않음
+  const front = (flat, girth) => { const d = num(girth) ? num(girth)*0.22 : flat*0.42; return Math.max(flat - 0.57*(d + 2), flat*0.7); };
+  const chestHalf = front(v.chest, S.body.chest)/2*s, depth = Math.min(30, Math.max(18, v.chest*0.45))*s;
+  const hemY = neckY + v.length*s, hemHalf = front(v.hem || v.chest, S.body.waist)/2*s;
+  const cuffHalf = (v.cuff || Math.max(9, v.chest*0.18))/2*s;
+  const topW = Math.max(v.chest*0.25*s, cuffHalf*2);
+  const off = gHalf - bodyHalf;
+  const paths = [], seams = {}, ends = {};
+  for(const k of [-1,1]){
+    const d = { x:k*Math.abs(dx), y:dy };
+    const seam = off >= 0 ? { x:cx + k*bodyHalf + d.x*off, y:shY + d.y*off } : { x:cx + k*gHalf, y:shY };
+    seams[k] = seam;
+    if(v.sleeve){
+      const E = { x:seam.x + d.x*v.sleeve*s, y:seam.y + d.y*v.sleeve*s }; ends[k] = E;
+      let n = { x:-d.y, y:d.x }; if(n.x*k < 0) n = { x:-n.x, y:-n.y };
+      paths.push(poly([seam, {x:E.x+n.x*cuffHalf,y:E.y+n.y*cuffHalf}, {x:E.x-n.x*cuffHalf,y:E.y-n.y*cuffHalf}, {x:seam.x-n.x*topW,y:seam.y-n.y*topW}]));
+    }
+  }
+  const body = new Path2D(), L = seams[-1], R = seams[1], aY = shY + depth;
+  body.moveTo(cx-neckHalf, neckY); body.lineTo(L.x, L.y); body.lineTo(cx-chestHalf, aY);
+  body.lineTo(cx-hemHalf, hemY); body.lineTo(cx+hemHalf, hemY); body.lineTo(cx+chestHalf, aY);
+  body.lineTo(R.x, R.y); body.lineTo(cx+neckHalf, neckY);
+  body.quadraticCurveTo(cx, neckY + 12*s, cx-neckHalf, neckY); body.closePath();
+  paths.unshift(body);
+  const lines = [];
+  if(isOuter){ const ln = new Path2D(); ln.moveTo(cx, neckY + 6*s); ln.lineTo(cx, hemY); lines.push(ln); }
+  const sleeves = v.sleeve ? { L:{ seam:seams[-1], end:ends[-1] }, R:{ seam:seams[1], end:ends[1] } } : null;
+  return { paths, lines, v, anchor:[seams[-1], seams[1]], sleeves, info:{ hemY, reach: v.sleeve ? (off + v.sleeve*s - armLen)/s : null, shoulderDiff: v.shoulder ? v.shoulder - bodyHalf*2/s : null } };
+}
+
+function pantsShape(v, b){
+  const p = S.pts;
+  if(!b || !p.waist || !v.waist || !v.length) return null;
+  const s = b.s, cx = b.cx ?? p.waist.x;
+  // 단면(평평하게 놓고 잰 폭)은 입으면 몸을 감싸서 정면 폭이 좁아짐. 비율은 실제 착용 사진(와이드 데님 1벌)에서 잼
+  const wH = v.waist*0.75/2*s, hipH = (v.hip || v.waist*1.15)*0.67/2*s;
+  // 바지 허리는 몸 허리 점(+ 사용자가 정한 올림 높이)에 두고, 가랑이 = 허리 + 밑위(앞판 곡선만큼 2cm 덜 내려옴)
+  // 밑위가 몸보다 길면 가랑이가 처져 보임. 밑단 = 가랑이 + 안쪽 기장(총장 − 밑위)
+  const rz = v.rise || (p.crotch ? (p.crotch.y - p.waist.y)/s + 2 : 28);
+  const wy = p.waist.y - (num(S.body.pantsUp) || 0)*s, ry = wy + (rz - 2)*s, hemY = ry + (v.length - rz)*s;
+  const rise = ry - wy, hy = wy + rise*0.65;
+  // 다리 통 정면 폭: 허벅지 단면 × 0.55, 밑단 단면 × 0.57 (착용 사진 기준, 원통 2/π보다 좁음)
+  const legW = v.thigh ? v.thigh*0.55*s : hipH;
+  const hemW = (v.hem ? v.hem*0.57 : legW/s*0.75) * s;
+  // 다리 중심은 엉덩이 폭 안쪽(엉덩이 반폭 − 다리 반폭). 두 밑단 사이는 1cm 이상
+  const lc = Math.max(hipH - legW/2, hemW/2 + 0.5*s), outC = lc + legW/2;
+  const pts = [
+    {x:cx-wH,y:wy},{x:cx-hipH,y:hy},{x:cx-outC,y:ry},{x:cx-lc-hemW/2,y:hemY},{x:cx-lc+hemW/2,y:hemY},
+    {x:cx,y:ry},
+    {x:cx+lc-hemW/2,y:hemY},{x:cx+lc+hemW/2,y:hemY},{x:cx+outC,y:ry},{x:cx+hipH,y:hy},{x:cx+wH,y:wy}
+  ];
+  return { paths:[poly(pts)], lines:[], anchor:[pts[0], pts[10]], info:{ hemY, ry } };
+}
+
+/* 다리 안쪽 길이로 잡은 가랑이가 사진의 가랑이 점과 5cm 넘게 다르면 값 확인 안내 (바지 위치가 그만큼 틀어짐) */
+function inseamCheck(){
+  const b = base(), p = S.pts, ins = num(S.body.inseam);
+  const d = b && ins && p.foot && p.crotch ? (p.crotch.y - (p.foot.y - ins*b.s))/b.s : 0;
+  $('inseamMsg').textContent = Math.abs(d) > 5 ? `이 길이로 잡은 가랑이가 사진의 가랑이 점보다 ${r1(Math.abs(d))}cm ${d > 0 ? '위' : '아래'}예요. 밑위 판정은 사진의 가랑이 점으로 해요. 값을 다시 재 보세요 (맨발로 벽에 서서 책을 가랑이에 수평으로 끼우고, 책 윗면~바닥).` : '';
+}
+
+/* 사진으로 잰 어깨너비·팔 길이를 줄자 기준으로 환산해 표시만 함 (판정 기준은 보정 전 사진 값 기준이라 그대로 둠).
+   비율 = 줄자 ÷ 사진, 다른 사람 21명 중앙값 (한 명씩 빼고 확인한 평균 오차 어깨 2.9·팔 5.2cm) */
+const PHOTO_TO_TAPE = { shoulder:1.205, arm:1.333 };
+function photoMeasure(){
+  const b = base(), p = S.pts, el = $('photoMeas');
+  if(!b || b.cx == null || !p.wrist){ el.textContent = ''; return; }
+  const tip = [p.shL, p.shR].sort((a, c) => Math.abs(a.x - p.wrist.x) - Math.abs(c.x - p.wrist.x))[0];
+  const sh = Math.abs(p.shR.x - p.shL.x)/b.s*PHOTO_TO_TAPE.shoulder, arm = Math.hypot(p.wrist.x - tip.x, p.wrist.y - tip.y)/b.s*PHOTO_TO_TAPE.arm;
+  el.textContent = `사진으로 잰 치수(줄자 기준 추정): 어깨너비 약 ${Math.round(sh)}cm (±3) · 팔 길이 약 ${Math.round(arm)}cm (±5)`;
+}
+
+const shapeOfCat = (cat, v, b) => cat==='pants' ? pantsShape(v, b) : topShape(v, b, cat==='outer');
+const shapeOf = (v, b) => shapeOfCat(S.cat, v, b);
+
+/* ===== 분석 ===== */
+/* 판정 분류 경계(cm). 판정 문장(analyze)과 사이즈 추천(FIT_RULES)이 같이 쓴다 → 한쪽만 바꾸지 말 것 */
+const CUTS = { chest:[4,14,20], shoulder:[1,7,11], waist:[0,4,8], hip:[2,8] };
+/* 부위별 수치: 둘레 여유(cm), 어깨 차이, 소매 끝−손목, 밑위(가랑이 기준), 밑단 바닥 높이 */
+function fitMetrics(v, b, sh){
+  const m = {}, p = S.pts, body = S.body, s = b.s;
+  if(S.cat === 'pants'){
+    const bw = num(body.waist), bh = num(body.hip);
+    if(bw && v.waist) m.waist = v.waist*2 - bw;
+    if(bh && v.hip) m.hip = v.hip*2 - bh;
+    const cy = p.crotch?.y ?? (num(body.inseam) && p.foot ? p.foot.y - num(body.inseam)*s : null);
+    if(cy != null) m.rise = (sh.info.ry - cy)/s;
+    m.floor = (p.foot.y - sh.info.hemY)/s;
+  } else {
+    const bc = num(body.chest);
+    if(bc && v.chest) m.chest = v.chest*2 - bc;
+    if(sh.info.shoulderDiff != null) m.shoulder = sh.info.shoulderDiff;
+    if(sh.info.reach != null) m.sleeve = sh.info.reach;
+  }
+  return m;
+}
+function analyze(v, b, sh){
+  const out = [], p = S.pts;
+  if(!sh) return out;
+  const s = b.s, m = fitMetrics(v, b, sh);
+  if(S.cat === 'pants'){
+    if(m.waist != null){ const e = m.waist; out.push(['허리', `${e>=0?'+':''}${r1(e)}cm 여유 → ` + (e<CUTS.waist[0]?'작음 (안 잠길 수 있음)':e<=CUTS.waist[1]?'딱 맞음':e<=CUTS.waist[2]?'약간 여유 (벨트 권장)':'큼')]); }
+    if(m.hip != null){ const e = m.hip; out.push(['엉덩이', `${r1(e)}cm 여유 → ` + (e<CUTS.hip[0]?'타이트':e<=CUTS.hip[1]?'레귤러':'여유·와이드')]); }
+    if(m.rise != null){ const d = m.rise; out.push(['밑위', d>1 ? `가랑이보다 ${r1(d)}cm 아래로 내려옴` : d<-1 ? `가랑이보다 ${r1(-d)}cm 위 (끼일 수 있음)` : '가랑이에 딱 맞음']); }
+    // 복숭아뼈 높이 ≈ 키의 4.3%
+    const fl = m.floor, ank = num(S.height)*0.043, da = fl - ank;
+    out.push(['기장', fl < 0 ? `바닥에 ${r1(-fl)}cm 닿음 → ` + (fl >= -5 ? '밑단이 발등에 쌓이는 롱 기장 (와이드 핏에 흔함, 짧게 입으려면 수선)' : '많이 끌림 (수선 권장)')
+      : `바닥에서 ${r1(fl)}cm 위 → ` + (da > 3 ? `복숭아뼈보다 ${r1(da)}cm 위 (발목 보임, 크롭)` : da >= -2 ? '복숭아뼈 근처 (발목에 딱)' : `복숭아뼈보다 ${r1(-da)}cm 아래 (발목 덮고 발등에 살짝 닿음)`)]);
+  } else {
+    if(m.chest != null){ const e = m.chest; out.push(['가슴', `${r1(e)}cm 여유 → ` + (e<CUTS.chest[0]?'타이트':e<=CUTS.chest[1]?'레귤러':e<=CUTS.chest[2]?'세미오버':'오버핏')]); }
+    // 옷 어깨너비는 보통 어깨뼈 끝 사이보다 4~6cm 넓게 재어짐
+    const sd = m.shoulder;
+    if(sd != null) out.push(['어깨', `내 어깨보다 ${r1(sd)}cm 넓음 → ` + (sd>CUTS.shoulder[2] ? '드롭숄더' : sd>CUTS.shoulder[1] ? '살짝 드롭' : sd>=CUTS.shoulder[0] ? '어깨선 맞음' : '좁음 (낄 수 있음)')]);
+    const rc = m.sleeve;
+    if(rc != null) out.push(['소매', rc>=0 ? `손목보다 ${r1(rc)}cm 김` + (rc>4?' (손등 덮음)':'') : `손목보다 ${r1(-rc)}cm 짧음` + (rc<-30?' (반팔)':rc<-8?' (7부)':'')]);
+    let pos = '';
+    const hy = sh.info.hemY;
+    if(p.waist && hy < p.waist.y) pos = `허리선보다 ${r1((p.waist.y-hy)/s)}cm 위 (크롭)`;
+    else if(p.crotch){ const d = (hy - p.crotch.y)/s; pos = d<-5 ? `가랑이보다 ${r1(-d)}cm 위 (골반 근처)` : d<=3 ? '가랑이 근처 (엉덩이 덮음)' : d<=15 ? `가랑이보다 ${r1(d)}cm 아래 (허벅지 위)` : `가랑이보다 ${r1(d)}cm 아래 (롱)`; }
+    if(pos) out.push(['기장', pos]);
+  }
+  return out;
+}
+
+/* ===== 사이즈 추천 ===== */
+/* 부위마다 원하는 범위 [lo, hi]를 벗어난 cm × 가중치를 더해 가장 작은 사이즈를 고른다.
+   hard: 이보다 작으면 못 입음(입을 수 있는 사이즈가 있으면 제외). 레귤러 = 판정의 '레귤러·맞음' 구간(CUTS) 그대로, 몸에 맞게 = 그 아래쪽 절반, 여유 있게 = 그 위 구간.
+   범위 안에서 동점이면 범위 가운데에 가까운 쪽. 정답 데이터가 모이면 다시 맞출 출발값 */
+const FIT_PREFS = { snug:'몸에 맞게', regular:'레귤러', loose:'여유 있게' };
+const FIT_RULES = {
+  chest:    { name:'가슴',  lo:'여유 부족', hi:'여유 많음', w:1,   hard:0,  r:{ snug:[CUTS.chest[0],9], regular:[CUTS.chest[0],CUTS.chest[1]], loose:[CUTS.chest[1],CUTS.chest[2]] } },
+  shoulder: { name:'어깨',  lo:'좁음', hi:'넓음', w:1,   hard:-2, r:{ snug:[CUTS.shoulder[0],4], regular:[CUTS.shoulder[0],CUTS.shoulder[1]], loose:[4,CUTS.shoulder[2]] } },
+  sleeve:   { name:'소매',  lo:'짧음', hi:'김', w:0.5,          r:{ snug:[-3,3], regular:[-3,4], loose:[-2,6] } },
+  waist:    { name:'허리',  lo:'작음', hi:'큼', w:1.5, hard:0,  r:{ snug:[CUTS.waist[0],CUTS.waist[1]], regular:[CUTS.waist[0],CUTS.waist[1]], loose:[CUTS.waist[0],6] } },
+  hip:      { name:'엉덩이', lo:'여유 부족', hi:'여유 많음', w:1,  hard:0,  r:{ snug:[CUTS.hip[0],5], regular:[CUTS.hip[0],CUTS.hip[1]], loose:[CUTS.hip[1],16] } },
+  rise:     { name:'밑위',  lo:'끼임', hi:'처짐', w:1,   hard:-3, r:{ snug:[-1,3], regular:[-1,4], loose:[-1,6] } },
+  floor:    { name:'기장',  lo:'더 끌림', hi:'짧음', w:0.3,          r:{ snug:[-5,12], regular:[-5,12], loose:[-5,12] } }
+};
+/* 개인 취향으로 바꾸는 범위. 벨트로 조여 입으면 바지 허리는 판정의 '약간 여유 (벨트 권장)' 구간을 쓴다 */
+const beltWaist = () => S.cat === 'pants' && S.body.waistFit === 'belt';
+const fitRange = (k, pref) => k === 'waist' && beltWaist() ? [CUTS.waist[1], CUTS.waist[2]] : FIT_RULES[k].r[pref];
+/* 상품에 적힌 권장 몸 둘레(상의 가슴, 바지 허리). '88-96' 또는 '95' → [lo, hi] */
+const girthKey = () => S.cat === 'pants' ? 'waist' : 'chest';
+const BODY_RANGE = { chest:[60,170], waist:[45,150] };
+function bodyRange(t){
+  const m = String(t ?? '').replace(/cm/gi,'').trim().match(/^(\d+(?:\.\d+)?)(?:\s*[-–—~]\s*(\d+(?:\.\d+)?))?$/); if(!m) return null;
+  const lo = +m[1], hi = +(m[2] ?? m[1]), [a, z] = BODY_RANGE[girthKey()];
+  return lo <= hi && lo >= a && hi <= z ? [lo, hi] : null;
+}
+/* 값이 든 사이즈 모두에 권장 몸 둘레가 있을 때만 쓴다 */
+function bodyChart(sizes){
+  const used = sizes.map((r, i) => ({ i, r })).filter(({ r }) => r.bd || Object.values(r.v).some(x => num(x) != null));
+  const chart = used.map(({ i, r }) => ({ i, range:bodyRange(r.bd) }));
+  return chart.length >= 2 && chart.every(x => x.range) ? chart : null;
+}
+/* 권장 몸 치수가 없는 바지: 허리 여유가 종류별 값에 가까운 사이즈를 고른다. 값은 브랜드 30곳의 권장 여유 중앙값 */
+const PANTS_EASE = [['데님', 3.8, /데님|청바지|진(?=\s|$|[(\[/_-])|jeans?|denim/i], ['슬랙스', 3.1, /슬랙스|수트|슈트|정장|slacks/i], ['면바지', 2.6, /코튼|면바지|치노|트윌|카고|코듀로이|cotton|chino|cargo/i]];
+const pantsEase = name => (PANTS_EASE.find(x => x[2].test(name || '')) || ['', 3.3])[1];
+/* 상의 호칭의 국내 표기 가슴둘레. 참고 문구에만 쓴다(새 브랜드로 확인하지 못함) */
+const LABEL_CHEST = { XS:85, S:90, M:95, L:100, XL:105, XXL:110, '2XL':110, XXXL:115, '3XL':115, '4XL':120 };
+function labelPick(sizes){
+  const g = num(S.body.chest), L = sizes.map(r => String(r.label || '').trim().toUpperCase()).filter(Boolean);
+  if(S.cat === 'pants' || !g || L.length < 2 || !L.every(l => LABEL_CHEST[l]) || g < LABEL_CHEST[L[0]] - 5 || g > LABEL_CHEST[L[L.length-1]] + 5) return null;
+  const best = L.reduce((m, l) => Math.abs(LABEL_CHEST[l] - g) < Math.abs(LABEL_CHEST[m] - g) ? l : m);
+  return { label:best, chest:LABEL_CHEST[best] };
+}
+function recommend(sizes, b, name){
+  const pref = FIT_PREFS[S.body.pref] ? S.body.pref : 'regular';
+  const key = girthKey(), girth = num(S.body[key]), chart = girth ? bodyChart(sizes) : null;
+  const rows = sizes.map((r, i) => { const sh = shapeOf(r.v, b); return { i, label:r.label || '?', m:sh ? fitMetrics(r.v, b, sh) : {} }; })
+    .filter(x => chart ? chart.some(c => c.i === x.i) : x.m[key] != null);   // 바지는 허리, 상의는 가슴이 없으면 추천하지 않음
+  if(rows.length < 2) return null;
+  // 모든 사이즈 소매가 15cm 넘게 짧으면 반팔·7부 디자인으로 보고 소매는 빼고 비교
+  const skip = new Set(rows.every(x => x.m.sleeve == null || x.m.sleeve < -15) ? ['sleeve'] : []);
+  const mid = ([lo, hi]) => (lo + hi)/2, waistAim = S.cat === 'pants' ? pantsEase(name) + mid(fitRange('waist', pref)) - mid(FIT_RULES.waist.r.regular) : null;
+  rows.forEach(x => {
+    x.score = 0; x.mid = 0; x.fail = []; x.off = [];
+    for(const [k, d] of Object.entries(x.m)){
+      const R = FIT_RULES[k]; if(!R || skip.has(k)) continue;
+      const [lo, hi] = fitRange(k, pref), miss = d < lo ? d - lo : d > hi ? d - hi : 0;
+      const aim = k === 'waist' && waistAim != null ? Math.abs(d - waistAim) : null;
+      x.score += (aim ?? Math.abs(miss))*R.w; x.mid += (aim ?? Math.abs(d - (lo + hi)/2))*R.w;
+      if(R.hard != null && d < R.hard) x.fail.push(`${R.name} ${r1(R.hard - d)}cm 작음`);
+      else if(Math.abs(miss) >= 1) x.off.push(`${R.name} ${r1(Math.abs(miss))}cm ${miss < 0 ? R.lo : R.hi}`);
+    }
+  });
+  if(chart) return recommendByBody(rows, chart, pref, key, girth);
+  const ok = rows.filter(x => !x.fail.length), pool = ok.length ? ok : rows;
+  const sorted = [...pool].sort((a, c) => a.score - c.score || a.mid - c.mid), best = sorted[0], next = sorted[1];
+  const need = S.cat === 'pants' ? [['waist','허리'],['hip','엉덩이']] : [['chest','가슴']];
+  const missing = need.filter(([k]) => !num(S.body[k])).map(x => x[1]);
+  return { pref, best, next, missing, close: next && next.score - best.score < 1.5, noneFits: !ok.length,
+    others: rows.filter(x => x !== best).map(x => `${x.label}: ${x.fail.length ? x.fail.join(', ') : x.off.length ? x.off.join(', ') : '원하는 범위 안'}`) };
+}
+/* 권장 몸 둘레가 있으면 그 표로 고르고, 다른 부위는 참고로만 보여 준다. 취향은 레귤러와의 여유 차이만큼 몸 둘레를 옮겨 반영 */
+function recommendByBody(rows, chart, pref, key, girth){
+  const mid = ([lo, hi]) => (lo + hi)/2, g = girth + mid(fitRange(key, pref)) - mid(FIT_RULES[key].r.regular), name = FIT_RULES[key].name;
+  rows.forEach(x => {
+    x.range = chart.find(c => c.i === x.i).range; const [lo, hi] = x.range;
+    x.score = Math.max(lo - g, g - hi, 0); x.mid = Math.abs(g - mid(x.range));
+    x.off = [...x.fail, ...x.off].filter(t => !t.startsWith(name + ' ')); x.fail = [];
+  });
+  const sorted = [...rows].sort((a, c) => a.score - c.score || a.mid - c.mid || mid(c.range) - mid(a.range)), [best, next] = sorted;
+  const asc = [...rows].sort((a, c) => mid(a.range) - mid(c.range)), n = asc.length;
+  const slack = (a, c) => Math.max(0, (c.range[0] - a.range[1])/2);   // 값 하나짜리 표는 이웃 사이즈 간격의 절반까지 그 사이즈로 봄
+  const over = g > asc[n-1].range[1] + slack(asc[n-2], asc[n-1]), under = g < asc[0].range[0] - slack(asc[0], asc[1]);
+  const text = x => x.range[0] === x.range[1] ? `${x.range[0]}cm` : `${x.range[0]}~${x.range[1]}cm`;
+  return { pref, best, next, missing:[], close:next.score - best.score < 1.5, noneFits:false, chart:{ name, girth, g, text:text(best), over, under },
+    others: rows.filter(x => x !== best).map(x => `${x.label}: ${name} ${text(x)}용`) };
+}
+function renderRecommend(c, b){
+  const R = recommend(c.sizes, b, c.name);
+  if(!R){
+    const [k, n] = S.cat === 'pants' ? ['waist','허리'] : ['chest','가슴'];
+    if(c.sizes.length < 2 || !c.sizes.some(r => r.bd || Object.values(r.v).some(x => num(x) != null))) return '';
+    return `<p class="hint">${!num(S.body[k]) ? `사이즈를 추천하려면 ${n} 둘레를 내 정보에 넣어주세요.` : `사이즈를 추천하려면 실측표에 ${n} 단면이 있는 사이즈가 2개 이상 필요해요. 상품에 적힌 권장 몸 치수를 넣어도 돼요.`}</p>`;
+  }
+  const basis = FIT_PREFS[R.pref] + (beltWaist() ? ', 허리는 벨트' : '');
+  const { best, next } = R, why = best.off.length ? `원하는 범위에서 벗어난 곳: ${best.off.join(', ')}` : `재 본 부위가 모두 원하는 범위 안`;
+  if(R.chart){
+    const { name, girth, g, text, over, under } = R.chart;
+    let h = `<div class="reco"><p class="big">${best.label}<small>추천 사이즈</small></p>
+      <p>${best.label}은(는) ${name} ${text}용이에요. 내 ${name} ${girth}cm${r1(g - girth) ? `에 원하는 핏(${g > girth ? '+' : ''}${r1(g - girth)}cm)을 더해 골랐어요` : ''}.</p>`;
+    if(over) h += `<p class="warnmsg">가장 큰 사이즈의 권장 치수보다 커요. 작을 수 있어요.</p>`;
+    if(under) h += `<p class="warnmsg">가장 작은 사이즈의 권장 치수보다 작아요. 클 수 있어요.</p>`;
+    if(R.close) h += `<p class="hint">${next.label}과(와) 경계에 가까워요. 넉넉한 게 좋으면 큰 쪽을 고르세요.</p>`;
+    return h + fold('why', '추천 근거', `<p class="hint">상품에 적힌 권장 몸 치수, ${basis}</p>`
+      + (best.off.length ? `<p class="hint">참고 (앱 계산): ${best.off.join(', ')}</p>` : '') + `<p class="hint">${R.others.join(' · ')}</p>`) + '</div>';
+  }
+  let h = '<div class="reco">' + (R.noneFits ? `<p class="big">맞는 사이즈 없음</p><p class="warnmsg">가장 가까운 ${best.label}도 작아요 (${best.fail.join(', ')}). 더 큰 사이즈가 있는 옷을 찾아보세요.</p><p class="hint">원단이 늘어나는 정도는 계산에 넣지 않았어요.</p>`
+    : `<p class="big">${best.label}<small>추천 사이즈</small></p><p>${why}</p>`), w = `<p class="hint">${basis} 기준</p>`;
+  const lab = labelPick(c.sizes);
+  if(!R.noneFits) h += '<p class="hint">권장 몸 치수가 없어 덜 정확할 수 있어요.</p>';
+  w += `<p class="hint">상품에 '권장 몸 치수'가 있으면 실측표에 넣어주세요.${lab && !R.noneFits ? ` 호칭만 보면 국내 표기로 ${lab.label}(${lab.chest})이 가장 가까워요.` : ''}</p>`;
+  if(R.close && !R.noneFits) h += `<p class="hint">${next.label}도 거의 비슷해요. 원단이 늘어나지 않으면 큰 쪽, 늘어나면 작은 쪽을 고르세요.</p>`;
+  if(R.missing.length) w += `<p class="hint">${R.missing.join('·')} 둘레를 내 정보에 넣으면 더 정확해져요.</p>`;
+  return h + fold('why', '추천 근거', w + `<p class="hint">${R.others.join(' · ')}</p>`) + '</div>';
+}
+
+/* ===== 패널 렌더 ===== */
+const $ = id => document.getElementById(id);
+function renderTabs(){
+  $('tabs').innerHTML = Object.entries(CATS).map(([k,c]) => `<button data-cat="${k}" class="${k===S.cat?'on':''}">${c.name}</button>`).join('');
+  $('tabs').querySelectorAll('button').forEach(bt => bt.onclick = () => { S.cat = bt.dataset.cat; save(); renderAll(); });
+}
+/* 실측값이 말이 되는 범위(cm, 단면 기준). 벗어나면 칸을 빨갛게 + 붙여넣기 경고 */
+const RANGE = { shoulder:[30,75], chest:[35,90], hem:[12,90], length:[30,130], sleeve:[10,100], cuff:[6,30],
+  waist:[24,70], hip:[34,80], thigh:[18,50], rise:[15,45] };
+const RANGE_P = { hem:[12,40] };   // 바지 밑단
+function badVals(cat, v){
+  const out = [];
+  for(const [k, n] of CATS[cat].cols){
+    const x = num(v[k]), [lo, hi] = (cat === 'pants' && RANGE_P[k]) || RANGE[k];
+    if(x != null && (x < lo || x > hi)) out.push({ k, msg:`${n} ${x}cm는 보통 ${lo}~${hi}cm 범위가 아니에요` });
+  }
+  if(cat !== 'pants' && num(v.shoulder) && num(v.chest) && v.shoulder > v.chest + 3) out.push({ k:'shoulder', msg:`어깨(${v.shoulder})가 가슴단면(${v.chest})보다 커요. 열이 바뀌었을 수 있어요` });
+  if(cat === 'pants' && num(v.rise) && num(v.length) && v.rise > v.length*0.5) out.push({ k:'rise', msg:'밑위가 총장의 절반보다 길어요. 열이 바뀌었을 수 있어요' });
+  return out;
+}
+const girthName = () => FIT_RULES[girthKey()].name + '둘레';
+function renderSizeTable(){
+  const c = C(), cols = CATS[S.cat].cols;
+  let h = `<tr><th title="사진에 입힐 사이즈">보기</th><th title="윤곽선으로 같이 표시·나란히 비교">겹쳐<br>보기</th><th>사이즈</th><th title="상품 페이지에 적힌 권장 몸 치수(둘레). 예: 88-96. 없으면 비워 두세요">권장 몸<br>${girthName()}</th>` + cols.map(([k,n]) => `<th title="${COL_DESC[k]}">${n}</th>`).join('') + '<th></th></tr>';
+  c.sizes.forEach((r,i) => {
+    const bad = new Set(badVals(S.cat, r.v).map(x => x.k));
+    h += `<tr><td><input type="radio" name="prim" data-i="${i}" ${c.primary===i?'checked':''}></td>
+      <td><input type="checkbox" data-show="${i}" ${r.show?'checked':''}> <span class="swatch" style="background:${SIZE_COLORS[i%SIZE_COLORS.length]}"></span></td>
+      <td><input type="text" data-label="${i}" value="${r.label}"></td>
+      <td><input type="text" data-bd="${i}" value="${String(r.bd ?? '').replace(/["<&]/g,'')}" class="${r.bd && !bodyRange(r.bd)?'bad':''}"></td>`
+      + cols.map(([k]) => `<td><input type="number" step="0.5" data-i="${i}" data-c="${k}" value="${r.v[k] ?? ''}" class="${bad.has(k)?'bad':''}"></td>`).join('')
+      + `<td><button data-del="${i}" title="삭제">×</button></td></tr>`;
+  });
+  const t = $('sizeTable'); t.innerHTML = h;
+  t.querySelectorAll('input[data-c]').forEach(el => el.oninput = () => {
+    const i = +el.dataset.i; c.sizes[i].v[el.dataset.c] = num(el.value); changed();
+    const bad = new Set(badVals(S.cat, c.sizes[i].v).map(x => x.k));   // 같은 줄의 빨간 표시만 갱신(포커스 유지)
+    t.querySelectorAll(`input[data-c][data-i="${i}"]`).forEach(x => x.classList.toggle('bad', bad.has(x.dataset.c)));
+  });
+  t.querySelectorAll('input[data-label]').forEach(el => el.oninput = () => { c.sizes[+el.dataset.label].label = el.value; changed(); renderSizePick(); });
+  t.querySelectorAll('input[data-bd]').forEach(el => el.oninput = () => { c.sizes[+el.dataset.bd].bd = el.value.trim(); el.classList.toggle('bad', !!el.value.trim() && !bodyRange(el.value)); changed(); });
+  t.querySelectorAll('input[data-show]').forEach(el => el.onchange = () => { c.sizes[+el.dataset.show].show = el.checked; changed(); layout(); });
+  t.querySelectorAll('input[name=prim]').forEach(el => el.onchange = () => setPrimary(+el.dataset.i));
+  t.querySelectorAll('button[data-del]').forEach(el => el.onclick = () => {
+    const i = +el.dataset.del, r = c.sizes[i];
+    if(Object.values(r.v).some(x => x != null) && !confirm(`'${r.label || '이름 없음'}' 사이즈 줄을 지울까요?`)) return;
+    c.sizes.splice(i,1);
+    if(c.primary >= c.sizes.length) c.primary = c.sizes.length-1; renderSizeTable(); changed(); renderSizePick();
+  });
+  $('pasteHint').textContent = '옷 실측표와 \'이 몸 치수면 이 사이즈\' 표를 알아서 구분해요.'; $('pasteHint').title = `항목 이름이 없으면 ${cols.map(x=>x[1]).join(' → ')} 순서로 읽어요. 없는 값은 -`; pasteAlts(false);
+}
+function setPrimary(i){ C().primary = i; renderSizeTable(); renderSizePick(); changed(); }
+function renderSizePick(){
+  const c = C();
+  $('sizePick').innerHTML = c.sizes.length ? c.sizes.map((r,i) =>
+    `<button data-sp="${i}" class="${i===c.primary?'on':''}"><span class="swatch" style="background:${SIZE_COLORS[i%SIZE_COLORS.length]}"></span> ${r.label || '?'}</button>`).join('')
+    : '<span class="hint">실측표를 넣으면 여기서 사이즈를 고를 수 있어요.</span>';
+  $('sizePick').querySelectorAll('button').forEach(bt => bt.onclick = () => setPrimary(+bt.dataset.sp));
+}
+function renderSaved(){
+  const c = C(), sel = $('savedList');
+  sel.innerHTML = `<option value="">— 저장된 ${CATS[S.cat].name} (${c.saved.length}) —</option>`
+    + c.saved.map((it,i) => `<option value="${i}" ${it.name===c.name?'selected':''}>${it.name.replace(/</g,'&lt;')}</option>`).join('');
+  $('itemName').value = c.name; $('itemName').title = c.name;
+}
+function renderRefTable(){
+  const c = C(), cols = CATS[S.cat].cols;
+  $('refTable').innerHTML = '<tr>' + cols.map(([k,n]) => `<th title="${COL_DESC[k]}">${n}</th>`).join('') + '</tr><tr>'
+    + cols.map(([k]) => `<td><input type="number" step="0.5" data-r="${k}" value="${c.ref[k] ?? ''}"></td>`).join('') + '</tr>';
+  $('refTable').querySelectorAll('input').forEach(el => el.oninput = () => { c.ref[el.dataset.r] = num(el.value); changed(); });
+  $('showRef').checked = c.showRef;
+}
+function renderPts(){
+  if(S.photo && Object.values(S.pts).some(Boolean) && !ptsDone()) $('ptSec').open = true;
+  $('ptList').innerHTML = POINTS.map(([k,n],i) =>
+    `<span class="${S.pts[k]?'ok':'no'}">${S.pts[k]?'✓':'○'} ${n}</span><button data-pick="${i}">${S.pts[k]?'다시':'찍기'}</button>`).join('');
+  $('ptList').querySelectorAll('button').forEach(bt => bt.onclick = () => startPick(+bt.dataset.pick, true));
+}
+const folds = {};   // 결과를 다시 그려도 펼친 상태를 지킴
+const fold = (id, title, html) => `<details class="sub" ontoggle="folds.${id}=this.open"${folds[id] ? ' open' : ''}><summary>${title}</summary>${html}</details>`;
+function renderResult(){
+  const b = base(), c = C(), cols = CATS[S.cat].cols;
+  const miss = POINTS.filter(([k]) => !S.pts[k]).map(x => x[1]);
+  let h = '';
+  if(!S.photo) h += '<p class="hint">사진을 올리면 시작할 수 있어요.</p>';
+  else if(!num(S.height)) h += '<p class="warnmsg">내 정보에 키를 넣어주세요. 키가 있어야 cm를 사진 크기로 바꿀 수 있어요.</p>';
+  else if(!b) h += '<p class="warnmsg">정수리·발바닥 기준점이 필요해요.</p>';
+  else if(miss.length) h += `<p class="warnmsg">아직 안 찍은 기준점: ${miss.join(', ')}</p>`;
+  if(S.compare && shownIdx().length > 2) h += '<p class="hint">3개 이상은 사진이 작아져요. 차이를 보려면 겹쳐보기를 2개만 체크하는 걸 추천해요.</p>';
+  if(S.compare && shownIdx().length < 2) h += '<p class="warnmsg">나란히 비교하려면 실측표에서 겹쳐보기를 2개 이상 체크하세요.</p>';
+  const warns = c.sizes.flatMap(r => badVals(S.cat, r.v).map(x => `${r.label || '?'}: ${x.msg}`));
+  if(warns.length) h += `<div class="alert">실측값을 확인해주세요.<br>${warns.slice(0,4).join('<br>')}</div>`;
+  $('recoBox').innerHTML = (S.demo ? '<p class="hint" style="margin-top:0">가상 인물 예시예요. 그림과 표는 지어낸 것이에요.</p>' : '') + (b ? renderRecommend(c, b) : '');
+  let more = '';
+  if(b){
+    const prev = {};   // 바로 앞 사이즈와 차이(나란히 비교용)
+    c.sizes.forEach((r,i) => {
+      if(!r.show && i!==c.primary) return;
+      const lines = analyze(r.v, b, shapeOf(r.v, b));
+      const diff = prev.v ? cols.filter(([k]) => num(r.v[k]) != null && num(prev.v[k]) != null && r.v[k] !== prev.v[k])
+        .map(([k,n]) => `${n} ${r.v[k] > prev.v[k] ? '+' : ''}${r1(r.v[k] - prev.v[k])}`).join(', ') : '';
+      const part = `<h3><span class="swatch" style="background:${SIZE_COLORS[i%SIZE_COLORS.length]}"></span> ${r.label || '(이름 없음)'} 입으면</h3>`
+        + (diff ? `<p class="hint">${prev.label} 대비: ${diff}</p>` : '')
+        + (lines.length ? `<dl class="fit">${lines.map(([a,t]) => `<dt>${a}</dt><dd>${t}</dd>`).join('')}</dl>` : '<p class="hint">실측값을 입력하면 분석이 나와요.</p>');
+      if(i === c.primary) h += part; else more += part;
+      Object.assign(prev, { v:r.v, label:r.label || '?' });
+    });
+  }
+  const refKeys = cols.filter(([k]) => num(c.ref[k]) != null);
+  if(refKeys.length){
+    more += '<h3>기준 옷과 비교 <span class="hint">(+ 클수록 큼)</span></h3><table><tr><th></th>'
+      + refKeys.map(([,n]) => `<th>${n}</th>`).join('') + '</tr>';
+    c.sizes.forEach(r => {
+      more += `<tr><td>${r.label}</td>` + refKeys.map(([k]) => {
+        const a = num(r.v[k]); if(a == null) return '<td>-</td>';
+        const d = r1(a - c.ref[k]); return `<td class="${d>0?'plus':d<0?'minus':''}">${d>0?'+':''}${d}</td>`;
+      }).join('') + '</tr>';
+    });
+    more += '</table>';
+  }
+  if(more) h += fold('other', '다른 사이즈와 비교', more);
+  if(saveMsg) h += `<p class="warnmsg">${saveMsg}</p>`;
+  h += ACCURACY;
+  $('result').innerHTML = h;
+}
+function renderAll(){
+  foldAll(); renderTabs(); renderSaved(); renderSizeTable(); renderRefTable(); renderPts();
+  $('pasteMsg').innerHTML = '';   // 다른 옷·탭으로 바뀌면 이전 붙여넣기 결과는 안 맞음
+  $('color').value = C().color; $('opacity').value = S.opacity;
+  $('cmp').checked = !!S.compare; $('showPts').checked = S.showPts !== false;
+  $('layer').checked = !!S.layer; $('outline').checked = S.outline !== false;
+  document.querySelector('[data-k=height]').value = S.height ?? '';
+  document.querySelectorAll('[data-b]').forEach(el => el.value = S.body[el.dataset.b] ?? el.options?.[0].value ?? '');
+  renderBar(); renderSizePick(); draw(); renderResult(); renderSteps(); renderDirty();
+  if(typeof loadAllG === 'function') loadAllG();
+}
+function changed(){ save(); draw(); renderResult(); renderSteps(); renderDirty(); }
+/* 접힌 칸: 다 채운 곳은 접고, 채울 것이 남은 곳은 폄 (사진·옷을 바꿔 다시 그릴 때만) */
+const hasVals = c => c.sizes.some(r => r.bd || Object.values(r.v).some(x => x != null));
+const ptsDone = () => POINTS.every(([k]) => S.pts[k]);
+/* 다음에 할 일 한 가지. at: 그 일을 하는 칸 */
+const STEPS = ['meSec','clothSec','sizeSec']; let touched = false;
+function stepsDone(){ const c = C(), g = c.g; return [!!(S.photo && num(S.height) && ptsDone() && num(S.body[girthKey()])), g?.img ? (g.p || []).length >= G_REQ : hasVals(c), hasVals(c)]; }
+function nextStep(){
+  const c = C(), g = c.g, n = CATS[S.cat].name;
+  if(!S.photo) return { at:'meSec', text:'내 전신 사진을 올리세요.' };
+  if(!num(S.height)) return { at:'meSec', text:'키를 넣으세요.' };
+  if(!ptsDone()) return { at:'meSec', text:'기준점을 찍으세요. 자동으로 안 찍힌 점만 직접 찍으면 돼요.' };
+  if(!num(S.body[girthKey()])) return { at:'meSec', text:`${girthName()}를 넣으세요. 사이즈 추천에 꼭 필요해요.` };
+  if(g?.img && (g.p || []).length < G_REQ) return { at:'clothSec', text:`옷 사진에 점 ${G_REQ}개를 찍으세요 (${(g.p || []).length}/${G_REQ}).` };
+  if(!hasVals(c)) return g?.img ? { at:'sizeSec', text:'쇼핑몰의 사이즈표를 복사해 붙여넣으세요.' } : { at:'clothSec', text:`${n} 사진을 올리세요. 사이즈만 볼 거면 사진 없이 '다음'을 눌러도 돼요.` };
+  return { at:'done', text:'다 됐어요. 추천 사이즈와 부위별 여유를 보세요.' };
+}
+function openStep(k){ touched = true; if(k === 'done'){ STEPS.forEach(x => $(x).open = false); return $('side').scrollIntoView({ behavior:'smooth', block:'nearest' }); } STEPS.forEach(x => $(x).open = x === k); $(k).scrollIntoView({ block:'nearest' }); }
+$('guide').onclick = () => openStep(nextStep().at);
+document.querySelectorAll('[data-next]').forEach(b => b.onclick = () => openStep(b.dataset.next));
+document.querySelector('aside').addEventListener('pointerdown', () => touched = true);
+document.querySelector('aside').addEventListener('keydown', () => touched = true);
+const setMenu = on => { document.querySelector('.app').classList.toggle('wide', !on); $('menuOn').hidden = on; layout(); };
+$('menuOff').onclick = () => setMenu(false); $('menuOn').onclick = () => setMenu(true);
+function foldAll(){
+  const c = C(), g = c.g;
+  if(!touched){ const n = nextStep(); STEPS.forEach(k => $(k).open = k === n.at); }   // 사용자가 만진 뒤에는 열린 칸을 바꾸지 않음
+  $('gSec').open = !g?.img || (g.p || []).length < G_REQ;
+  $('pasteSec').open = !hasVals(c); $('tblSec').open = false;
+}
+function renderSummary(){
+  const b = S.body, n = C().name;
+  $('meSum').textContent = [num(S.height) && `${S.height}cm`, num(b.chest) && `가슴 ${b.chest}`, num(b.waist) && `허리 ${b.waist}`, FIT_PREFS[b.pref || 'regular']].filter(Boolean).join(' · ');
+  $('clothSum').textContent = n || '';
+  $('sizeSum').textContent = hasVals(C()) ? C().sizes.map(r => r.label).filter(Boolean).join(' · ') : '';
+  const d = stepsDone(), nx = nextStep();
+  STEPS.forEach((k, i) => { const e = $(k).querySelector('summary i'); e.textContent = d[i] ? '✓' : i + 1; e.className = d[i] ? 'done' : nx.at === k ? 'now' : ''; });
+  $('guide').innerHTML = `<b>다음 할 일</b>${nx.text}`;
+}
+function renderSteps(){
+  renderSummary();
+  const c = C(), hasSize = c.sizes.some(r => Object.values(r.v).some(x => x != null));
+  renderIntro();
+  const has = !!(S.photo && img.naturalWidth);
+  $('side').hidden = !S.photo; $('sizePick').hidden = !hasSize && !hasVals(c);
+  ['cmp','layer','outline','showPts','saveImg'].forEach(id => { $(id).disabled = !has; $(id).title = has ? $(id).title.replace(/^먼저 사진을 올려주세요 · /,'') : '먼저 사진을 올려주세요 · ' + $(id).title.replace(/^먼저 사진을 올려주세요 · /,''); });
+}
+/* 옷 목록과 지금 표가 다른지 */
+function isDirty(c = C()){
+  const cur = JSON.stringify({ s:c.sizes, c:c.color }), it = c.saved.find(x => x.name === c.name);   // 보기 사이즈만 바꾼 건 변경으로 안 봄
+  if(!it) return c.sizes.some(r => Object.values(r.v).some(x => x != null)) || !!c.g;
+  return cur !== JSON.stringify({ s:it.sizes, c:it.color }) || (c.g ?? null) !== (it.g ?? null);
+}
+function renderDirty(){ $('itemRow').hidden = !isDirty(); $('dirtyMsg').textContent = isDirty() ? '● 옷 목록에 저장 안 된 변경이 있어요 (저장을 누르세요)' : ''; }
+const okToLeave = () => !isDirty() || confirm(`지금 ${CATS[S.cat].name} 표${C().name ? ` '${C().name}'` : ''}에 저장 안 된 내용이 있어요. 버리고 계속할까요?`);
+
+/* ===== 첫 화면과 예시 ===== */
+const ACCURACY = `<div class="ref"><b>참고용이에요.</b> 원단이 늘어나는 정도와 두께는 계산하지 않아요.
+  <details class="sub"><summary>추천이 얼마나 맞나요?</summary><p class="hint">브랜드가 정한 권장 사이즈와 같은 사이즈를 고른 비율은 상의 53%(상품 12개, 브랜드 9곳), 바지 62%(상품 35개, 브랜드 29곳)였어요. 규칙을 정할 때 보지 않은 브랜드로 쟀고, 권장 몸 치수 없이 옷 실측만으로 골랐을 때예요. <b>실제로 입어 본 결과가 아니에요.</b> 상품에 권장 몸 치수가 있으면 그 표를 따라 골라요.</p></details></div>`;
+function renderIntro(){
+  const e = $('intro'), start = '<button id="demoBtn" class="primary">예시로 먼저 보기</button>'; e.hidden = !!S.photo && !S.demo;
+  e.innerHTML = S.demo ? '<p><b>가상 인물 예시</b>예요. 그림과 사이즈표 모두 지어낸 것이에요.</p><button id="mineBtn">내 사진으로 시작</button>'
+    : `<p>몸 치수와 쇼핑몰 사이즈표를 비교해 맞는 사이즈를 골라 줘요.</p>${start}`;
+  $('empty').innerHTML = '전신 사진을 올리면 여기에 보여요.<br>기준점은 자동으로 찍혀요.';
+  $('guide').hidden = !!S.demo;
+  if($('demoBtn')) $('demoBtn').onclick = loadDemo;
+  if($('mineBtn')) $('mineBtn').onclick = () => { reset(); $('meSec').scrollIntoView({ block:'nearest' }); };
+}
+function reset(){ pickIdx = null; S = blankState(); touched = false; img.removeAttribute('src'); $('autoMsg').textContent = ''; save(); renderAll(); layout(); }
+$('wipe').onclick = () => { if(confirm('이 브라우저에 저장된 사진, 치수, 옷을 모두 지울까요? 되돌릴 수 없어요.')){ reset(); toast('모두 지웠어요.'); } };
+/* 예시: 코드로 그린 인물과 옷, 지어낸 치수와 사이즈표 (tools/make_examples.py) */
+async function loadDemo(){
+  const data = async f => { const r = await fetch('examples/' + f); if(!r.ok) throw 0; const b = await r.blob(); return new Promise(ok => { const x = new FileReader(); x.onload = () => ok(x.result); x.readAsDataURL(b); }); };
+  const pt = a => a.map(([x, y]) => ({ x, y })), rows = (cat, list) => list.map(([label, ...v]) => ({ label, show:true, v:Object.fromEntries(CATS[cat].cols.map(([k], i) => [k, v[i]])) }));
+  const btn = $('demoBtn'); btn.disabled = true;
+  try{
+    const [person, tee, pants] = await Promise.all(['person.jpg','tee.jpg','pants.jpg'].map(data)), s = blankState();
+    Object.assign(s, { demo:true, photo:person, height:'170', layer:true, outline:false, showPts:false, body:{ chest:'96', waist:'81', hip:'97', pref:'regular' } });
+    s.pts = { head:{x:360,y:62}, foot:{x:360,y:1194}, shL:{x:248,y:278}, shR:{x:472,y:278}, neck:{x:398,y:250}, wrist:{x:211,y:620}, waist:{x:360,y:575}, crotch:{x:360,y:734} };
+    // 상의: 어깨 가슴 밑단 총장 소매 소매단 / 바지: 허리 엉덩이 허벅지 밑위 밑단 총장 (cm, 단면)
+    const items = { top:{ name:'세이지 반팔 티 (예시)', img:tee, p:[[238,103],[662,103],[450,928],[212,290],[160,370],[688,290],[740,370]].map(p => p.map(v => v*1.6)),
+        sizes:rows('top', [['S',37.5,49,48,64,17,17.5],['M',39,52.5,51.5,66,18,18],['L',41,56,55,68,19,18.5],['XL',43,59.5,58.5,70,20,19]]), primary:1 },
+      pants:{ name:'네이비 슬랙스 (예시)', img:pants, p:[[232,55],[468,55],[251,953]],
+        sizes:rows('pants', [['28',37.5,47,27.5,26,16.5,89],['30',40,49.5,29,26.5,17,90],['32',42.5,52,30.5,27,17.5,91],['34',45,54.5,32,27.5,18,92]]), primary:2 } };
+    for(const [k, t] of Object.entries(items)){
+      const c = s.cats[k]; Object.assign(c, { name:t.name, sizes:t.sizes, primary:t.primary, g:{ img:t.img, p:pt(t.p), tol:30 } });
+      c.saved = [{ name:c.name, sizes:clone(c.sizes), primary:c.primary, color:c.color, g:c.g }];
+    }
+    S = s; touched = false; pickIdx = null; save(); img.src = S.photo; renderAll(); await img.decode(); layout();
+    if(narrow()) document.querySelector('main').scrollIntoView({ block:'start' });
+  }catch(e){ btn.disabled = false; alert('예시를 불러오지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.'); }
+}
+
+/* 고정 입력 바인딩 */
+document.querySelector('[data-k=height]').oninput = e => { S.height = e.target.value; changed(); };
+document.querySelectorAll('[data-b]').forEach(el => el.oninput = () => { S.body[el.dataset.b] = el.value; changed(); });
+$('color').oninput = e => { C().color = e.target.value; changed(); };
+$('opacity').oninput = e => { S.opacity = +e.target.value; changed(); };
+$('showRef').onchange =e => { C().showRef = e.target.checked; changed(); };
+/* 백업: 같은 옷 사진은 images 표에 한 번만 넣고 '@번호'로 가리킴 */
+function packState(st){
+  const images = [], out = JSON.parse(JSON.stringify(st, (k, v) => {
+    if(k === 'img' && typeof v === 'string' && v.startsWith('data:')){
+      let i = images.indexOf(v); if(i < 0) i = images.push(v) - 1; return '@' + i;
+    }
+    return v;
+  }));
+  out.images = images; return out;
+}
+function unpackState(d){
+  const images = d.images || [];
+  delete d.images;
+  const fix = o => { if(o && typeof o === 'object') for(const k in o){ const v = o[k];
+    if(k === 'img' && typeof v === 'string' && v[0] === '@') o[k] = images[+v.slice(1)]; else fix(v); } };
+  fix(d);
+  Object.values(d.cats || {}).forEach(c => (c.saved || []).forEach(it => {   // 지금 옷과 목록이 같은 사진이면 공유
+    if(it.g && c.g && it.g.img === c.g.img && JSON.stringify(it.g.p) === JSON.stringify(c.g.p)) it.g = c.g;
+  }));
+  return d;
+}
+$('exportBk').onclick = () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(packState(S))], { type:'application/json' }));
+  a.download = `fit-check-backup-${new Date().toISOString().slice(0,10)}.json`; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+$('importBtn').onclick = () => $('importBk').click();
+$('importBk').onchange = e => {
+  const f = e.target.files[0]; if(!f) return;
+  const fr = new FileReader();
+  fr.onload = () => {
+    try{
+      const d = normalize(unpackState(JSON.parse(fr.result)));
+      if(!d) throw 0;
+      const nSaved = Object.values(S.cats).reduce((n, c) => n + c.saved.length, 0);
+      if((S.photo || nSaved) && !confirm(`지금 데이터(사진${nSaved ? `, 저장된 옷 ${nSaved}벌` : ''})가 백업 내용으로 바뀌어요. 되돌릴 수 없어요.\n먼저 '백업 내보내기'로 저장해 두려면 취소를 누르세요.`)) return;
+      pickIdx = null; $('autoMsg').textContent = '불러왔어요. 기준점이 어긋나 보이면 노란 점을 드래그해 맞추세요.';
+      S = d; save(); if(S.photo) img.src = S.photo; renderAll(); layout();
+    }catch(err){ alert('백업 파일을 읽지 못했어요.'); }
+    finally{ e.target.value = ''; }
+  };
+  fr.readAsText(f);
+};
+
+/* 옷 목록 저장 */
+const clone = o => JSON.parse(JSON.stringify(o));
+$('saveItem').onclick = () => {
+  const c = C(), name = $('itemName').value.trim();
+  if(!name) return alert('옷 이름을 입력해주세요.');
+  const item = { name, sizes:clone(c.sizes), primary:c.primary, color:c.color, g:c.g ?? null };   // 사진은 공유(한 번만 저장)
+  const i = c.saved.findIndex(x => x.name === name);
+  if(i >= 0){ if(!confirm(`'${name}'을(를) 지금 내용으로 덮어쓸까요?`)) return; c.saved[i] = item; } else c.saved.push(item);
+  c.name = name; save(); renderSaved(); renderDirty();
+};
+$('savedList').onchange = e => {
+  const c = C(), it = c.saved[+e.target.value];
+  if(e.target.value === '' || !it || it.name === c.name && !isDirty()) return;
+  if(!okToLeave()) return renderSaved();
+  Object.assign(c, { sizes:clone(it.sizes), primary:it.primary, color:it.color, name:it.name, g:it.g ?? null });
+  save(); renderAll();
+};
+$('delItem').onclick = () => {
+  const c = C(), i = $('savedList').value;
+  if(i === '') return alert('삭제할 옷을 목록에서 골라주세요.');
+  if(!confirm(`'${c.saved[+i].name}'을(를) 목록에서 삭제할까요?`)) return;
+  c.saved.splice(+i, 1); c.name = ''; save(); renderSaved();
+};
+$('newItem').onclick = () => {
+  if(!okToLeave()) return;
+  Object.assign(C(), { sizes:blankSizes(), primary:1, name:'', g:null }); save(); renderAll();
+};
+$('addRow').onclick =() => { C().sizes.push({label:'', v:{}, show:true}); renderSizeTable(); changed(); };
+/* 머리줄 단어 → 열. 소매단을 소매보다 먼저 봐야 함 */
+const HEAD_WORDS = {
+  top:   [['cuff',/소매단|소매끝|소매밑단|소매부리|소맷부리|소맷단|cuff/i],['sleeve',/소매|팔길이|팔기장|sleeve/i],['shoulder',/어깨|shoulder/i],
+          ['chest',/가슴|^품|chest/i],['hem',/밑단|hem/i],['length',/총장|기장|총길이|전체길이|옷길이|length/i]],
+  pants: [['waist',/허리|waist/i],['hip',/엉덩이|힙|hip/i],['thigh',/허벅지|thigh/i],['rise',/밑위|rise/i],
+          ['hem',/밑단|hem/i],['length',/총장|기장|총길이|전체길이|바지길이|length/i]]
+};
+HEAD_WORDS.outer = HEAD_WORDS.top;
+/* 이름이 비슷하지만 앱 칸과 다른 부위 (값은 버리되 자리는 지킴) */
+const HEAD_SKIP = /암홀|소매통|팔통|화장|등중심|슬릿|뒷밑위|뒤밑위|안기장|안쪽|인심|inseam/i;
+/* 'OO둘레'라고 적힌 칸이 이 값을 넘으면 둘레로 보고 반으로 나눔 (단면을 둘레라고 적은 쇼핑몰도 있음) */
+const GIRTH_MIN = { chest:75, hem:75, cuff:16, waist:56, hip:70, thigh:43 }, GIRTH_MIN_P = { hem:33 };
+function headKey(name, cat){
+  const s = name.replace(/\(.*?\)/g,'').replace(/\s/g,'');
+  return HEAD_SKIP.test(s) ? null : HEAD_WORDS[cat].find(([,re]) => re.test(s))?.[0] || null;
+}
+function parseChart(text, cat){
+  const val = t => /^\d+(\.\d+)?(cm)?$/i.test(t) ? parseFloat(t) : null, isVal = t => val(t) != null || /^[-–—]?$/.test(t);
+  const isHead = t => /^(사이즈|size|구분|구역|부위|옵션|호칭|cm|단위.*)?(\(cm\))?$/i.test(t);
+  const isNote = t => t.length > 24 || /내 사이즈|직접 입력/.test(t);
+  let rows = [], order = null; const girth = new Set();
+  const put = (label, names, cells) => {
+    const v = {};
+    names.forEach((nm,i) => {
+      const k = headKey(nm, cat), x = val(cells[i] ?? '');
+      if(!k || x == null || v[k] != null) return;
+      v[k] = x; if(/둘레/.test(nm)) girth.add(k);
+    });
+    if(Object.keys(v).length) rows.push({ label, v, show:true });
+  };
+  const keysOf = names => [...new Set(names.map(n => headKey(n, cat)).filter(Boolean))];
+
+  // 머리줄에 1, 2, 3… 번호가 끼는 표 → 번호를 뺀 한 줄로
+  text = text.replace(/\r/g,'').replace(/(^|\n)1\n([^\t\n]+(?:\t\d+\n[^\t\n]+)+)/g, (all, pre, body) => {
+    const p = body.split(/\t(\d+)\n/);
+    return p.every((x,i) => i % 2 === 0 || +x === (i+3)/2) ? pre + p.filter((_,i) => i % 2 === 0).join('\t') : all;
+  });
+  // 줄 → 칸. 탭이 있으면 탭으로, 없으면 빈칸으로 나누고 '가슴 너비'처럼 떨어진 이름은 붙임
+  const tabbed = /\t/.test(text);
+  const lines = text.split('\n').filter(l => l.trim()).map(l => {
+    if(tabbed) return l.split('\t').map(t => t.trim());
+    return l.trim().split(/[\s|,]+/).filter(Boolean).reduce((a,t) => {
+      if(a.length && /^(너비|넓이|단면|둘레|길이|폭)$/.test(t) && !isVal(a[a.length-1])) a[a.length-1] += ' ' + t; else a.push(t);
+      return a;
+    }, []);
+  });
+
+  // 1) '총장 63.5 어깨 44 …'처럼 이름과 값이 번갈아 나오는 줄
+  if(!tabbed) text.split('\n').forEach(l => {
+    const pair = [...l.matchAll(/([^\d,:]*[가-힣A-Za-z][^\d,:]*?)\s*[:：]?\s*(\d+(?:\.\d+)?)/g)].filter(m => headKey(m[1].replace(/^.*[()\-]/,''), cat));
+    if(keysOf(pair.map(m => m[1])).length < 2) return;
+    const names = [...l.matchAll(/([가-힣][가-힣 ]*?)(?:\([^)]*\))?\s*[:：]?\s*(\d+(?:\.\d+)?)/g)];
+    const first = names.find(m => headKey(m[1], cat)); if(!first) return;
+    const word = first[1].split(' ').findIndex(w => headKey(w, cat)), at = first.index + first[1].split(' ').slice(0, Math.max(word,0)).join(' ').length;
+    order = order || keysOf(names.map(m => m[1]));
+    put(l.slice(0, at).replace(/[\s\-:/|,]+$/,'').trim(), names.map(m => m[1]), names.map(m => m[2]));
+  });
+  if(rows.length) return finish();
+
+  // 2) 부위가 세로로 놓인 표 (첫 칸이 부위, 나머지가 사이즈별 값)
+  const part = lines.map(l => l.length > 1 && !isVal(l[0]) && l.slice(1).every(isVal));
+  const pi = lines.map((l,i) => part[i] && headKey(l[0], cat) ? i : -1).filter(i => i >= 0);
+  if(pi.length >= 2){
+    let a = pi[0]; while(a > 0 && part[a-1] && !isHead(lines[a-1][0])) a--;
+    const names = pi.map(i => lines[i][0]), n = Math.max(...pi.map(i => lines[i].length - 1)), top = lines[a-1] || [];
+    const labels = top.length >= n ? top.slice(-n) : [];
+    order = keysOf(names);
+    for(let j = 0; j < n; j++) put(labels[j] || '', names, pi.map(i => lines[i][j+1]));
+    return finish();
+  }
+
+  // 3) 머리줄이 있는 표. 한 사이즈가 여러 줄로 나뉘어 복사돼도 칸 수만큼 채움
+  const h = lines.findIndex(l => !l.some(t => val(t) != null) && keysOf(l).length >= 2);
+  const head = h >= 0 ? lines[h] : null;
+  const labelCol = !!head && !headKey(head[0], cat) && (isHead(head[0]) || lines.slice(h+1).some(l => l.length === head.length && !isVal(l[0])));
+  const names = head ? head.slice(labelCol ? 1 : 0) : CATS[cat].cols.map(x => x[1]), n = names.length;
+  if(head) order = keysOf(names);
+  // 사이즈 이름만 표 앞에 따로 있는 경우(LF몰·크림)
+  const before = head ? lines.slice(0, h).filter(l => l.length === 1 && !isHead(l[0]) && !isNote(l[0])).map(l => l[0]) : [];
+  let cur = null;
+  const flush = () => { if(cur && cur.c.length){ const k = rows.length; put(cur.label ?? '', names, cur.c); if(cur.label == null && rows.length > k) rows[k].wait = true; } cur = null; };
+  lines.slice(h + 1).forEach(l => {
+    if(l.length === 1 && isNote(l[0])) return;
+    let cells = l;
+    if(cur && !cur.c.length) while(cells.length > 1 && cells.length > n && cells[0] === '') cells = cells.slice(1);
+    cells.forEach((t,i) => {
+      if(cur && !isVal(t)) flush();
+      if(!cur){
+        cur = { label:null, c:[] };
+        if(!isVal(t) || (labelCol && t !== '') || (i === 0 && l.length === n + 1) || (!head && l.length > n)){ cur.label = /^[-–—]$/.test(t) ? '' : t; return; }
+      }
+      cur.c.push(t);
+      if(cur.c.length === n) flush();
+    });
+    if(cur && cur.c.length && (l.length > 2 || !head)) flush();
+  });
+  flush();
+  const wait = rows.filter(r => r.wait);
+  if(wait.length && before.length >= wait.length) wait.forEach((r,i) => { r.label = before[before.length - wait.length + i]; });
+  rows.forEach(r => delete r.wait);
+  return finish();
+
+  function finish(){
+    const halved = [...girth].filter(k => Math.max(...rows.map(r => r.v[k] ?? 0)) > ((cat === 'pants' && GIRTH_MIN_P[k]) || GIRTH_MIN[k]));
+    rows.forEach(r => halved.forEach(k => { if(r.v[k] != null) r.v[k] = Math.round(r.v[k] * 50) / 100; }));
+    return { rows, order, halved };
+  }
+}
+/* 브랜드의 '신체 치수' 표(사이즈별 권장 몸 둘레) → [{ label, bd }]. '80 - 8880부터88'처럼 읽기용 글자가 붙어 복사되는 곳이 있음 */
+const sameLabel = (a, b) => { const f = x => String(x).trim().toUpperCase().replace(/^0+(?=\d)/,''); return f(a) === f(b); };
+function parseBody(text, cat){
+  const word = cat === 'pants' ? /허리|waist/i : /가슴|chest|bust/i, lines = text.replace(/\r/g,'').replace(/(\d+(?:\.\d+)?)(\s*-\s*)(\d+(?:\.\d+)?)\s*\1부터\3/g,'$1$2$3')
+    .replace(/(\d)\s*[-–—~]\s*(?=\d)/g,'$1-').split('\n').map(l => l.split(/\t|\s{2,}/).length > 1 ? l.split(/\t|\s{2,}/) : l.split(/\s+/)).map(l => l.map(t => t.trim()).filter(Boolean)).filter(l => l.length);
+  const h = lines.findIndex(l => l.some(t => word.test(t))); if(h < 0) return [];
+  const isVal = t => /^\d+(\.\d+)?(-\d+(\.\d+)?)?(cm)?$/i.test(t), at = lines[h].findIndex(t => word.test(t));
+  const vals = lines[h].slice(at + 1);
+  if(vals.length >= 2 && vals.every(isVal)){   // 부위가 세로로 놓인 표
+    const above = lines.slice(0, h).map(l => l.slice(-vals.length)).filter(l => l.length === vals.length), top = above.findLast(l => l.every(t => /^(\d?X*[SML]|\dXL)([/-]\w+)?$/i.test(t))) || above.at(-1) || [];   // KR·EUR 줄이 끼어 있으면 S·M·L 줄을 사이즈로 봄
+    return top.length === vals.length ? vals.map((bd, i) => ({ label:top[i], bd })) : [];
+  }
+  const names = lines[h].filter((t, i) => i || !/^(사이즈|size|구분|호칭|cm)/i.test(t)), col = names.findIndex(t => word.test(t)), cells = lines.slice(h + 1).flat(), out = [];
+  for(let i = 0; i + names.length < cells.length; i += names.length + 1) out.push({ label:cells[i], bd:cells[i + 1 + col] });
+  return out;
+}
+function fillBody(list, from){
+  const n = girthName(), c = C(), hit = c.sizes.map(r => list.find(x => sameLabel(x.label, r.label) && bodyRange(x.bd)));
+  if(!hit.some(Boolean)) return alert(`${from}에서 표의 사이즈와 맞는 ${n}를 찾지 못했어요. 실측표를 먼저 넣고, 사이즈 이름이 같은지 확인하세요.`);
+  c.sizes.forEach((r, i) => { if(hit[i]) r.bd = hit[i].bd; }); renderSizeTable(); changed();
+  const miss = c.sizes.filter((r, i) => !hit[i]).map(r => r.label || '?');
+  $('pasteMsg').innerHTML = `<p class="hint" style="margin:0">권장 몸 ${n}를 ${c.sizes.length - miss.length}개 사이즈에 넣었어요.${miss.length ? ` 못 찾은 사이즈: ${miss.join(', ').replace(/[<&]/g,'')}. 모두 채워야 추천에 쓰여요.` : ' 이제 이 값으로 추천해요.'}</p>`;
+}
+$('pasteBody').onclick = () => fillBody(parseBody($('pasteBox').value, S.cat), '붙여넣은 글');
+/* 사이즈 이름이 몸 둘레인 상품(095·100, 076·082). 바지 26~44는 인치로 봄 */
+$('labelBody').onclick = () => fillBody(C().sizes.map(r => {
+  const x = /^\d+(\.\d+)?$/.test(String(r.label).trim()) ? +r.label : null;
+  return { label:r.label, bd:x == null ? '' : String(S.cat === 'pants' && x >= 24 && x <= 44 ? r1(x*2.54) : x) };
+}), '사이즈 이름');
+/* 붙여넣은 표가 '이 몸 치수면 이 사이즈' 표인지: 옷에만 있는 항목이 없고, 값이 범위이거나 단면으로 보기에는 큰 둘레 */
+const OWN_KEYS = ['length','shoulder','hem','cuff','rise','thigh'];
+function isBodyChart(text, cat){
+  const list = parseBody(text, cat).map(x => bodyRange(x.bd)); if(list.length < 2 || !list.every(Boolean)) return false;
+  if(text.split(/[\t\n]| {2,}/).concat(text.split(/\s+/)).some(t => t && OWN_KEYS.includes(headKey(t, cat)))) return false;
+  return list.some(([lo, hi]) => lo !== hi) || Math.max(...list.map(r => r[1])) > (cat === 'pants' ? 60 : 80);
+}
+const girthLabel = l => { const x = /^0?\d+(\.\d+)?$/.test(String(l).trim()) ? +l : 0; return S.cat === 'pants' ? x >= 24 && x <= 44 || x >= 60 && x <= 120 : x >= 80 && x <= 130; };
+function pasteAlts(body){   // 방금 읽은 방식이 아닌 쪽을 다시 고를 수 있게
+  const sz = C().sizes, t = $('pasteBox').value.trim();
+  $('pasteApply').hidden = !(t && body); $('pasteBody').hidden = !(t && !body && parseBody(t, S.cat).length);
+  $('labelBody').hidden = sz.length < 2 || !sz.every(r => girthLabel(r.label)) || sz.every(r => r.bd);
+}
+$('pasteAuto').onclick = () => { const body = isBodyChart($('pasteBox').value, S.cat); $(body ? 'pasteBody' : 'pasteApply').onclick(); };
+$('pasteApply').onclick = () => {
+  const { rows, order, halved } = parseChart($('pasteBox').value, S.cat);
+  if(!rows.length) return alert('숫자가 있는 줄을 찾지 못했어요.');
+  const cols = CATS[S.cat].cols, name = k => cols.find(x => x[0] === k)[1];
+  const warns = rows.flatMap(r => badVals(S.cat, r.v).map(x => `${r.label || '?'}: ${x.msg}`));
+  const read = `읽은 순서: ${(order || cols.map(x => x[0])).map(name).join(' → ')}${order ? ' (머리줄 보고 맞춤)' : ' (머리줄 없음, 기본 순서)'}${halved.length ? `. 둘레로 적힌 ${halved.map(name).join('·')}은(는) 반으로 나눠 단면으로 넣음` : ''}`;
+  if(warns.length && !confirm(`${read}\n\n이상한 값이 있어요:\n${warns.slice(0,5).join('\n')}\n\n그래도 적용할까요? (취소하면 표는 그대로예요)`)) return;
+  rows.forEach(r => { const o = C().sizes.find(x => x.bd && sameLabel(x.label, r.label)); if(o) r.bd = o.bd; });
+  C().sizes = rows; C().primary = 0; renderSizeTable(); renderSizePick(); changed(); layout();
+  $('tblSec').open = true;
+  $('pasteMsg').innerHTML = `<p class="hint" style="margin:0">${read}. ${rows.length}개 사이즈를 넣었어요. 표에서 한 번 확인하세요.</p>`;
+};
+
+for(const [id, body] of [['pasteApply', false], ['pasteBody', true], ['labelBody', false]]){   // 적용된 뒤(안내 문구가 생김) 다른 방식 단추를 맞춤
+  const run = $(id).onclick; $(id).onclick = () => { $('pasteMsg').innerHTML = ''; run(); if($('pasteMsg').innerHTML) pasteAlts(body); };
+}
+
+/* ===== 기준점 찍기 ===== */
+let pickIdx = null, pickOne = false;
+function startPick(i, one=false){
+  if(!S.photo) return alert('먼저 사진을 올려주세요.');
+  if(S.compare){ S.compare = false; $('cmp').checked = false; layout(); }   // 찍기는 한 장 화면에서만
+  if(S.showPts === false){ S.showPts = true; $('showPts').checked = true; draw(); }
+  pickIdx = i; pickOne = one; renderBar(); if(narrow()) $('bar').scrollIntoView({ block:'start' });
+}
+$('pickAll').onclick = () => startPick(0);
+
+/* ===== 기준점 자동 찍기: MediaPipe 자세 인식 (브라우저 안에서 실행) ===== */
+const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+let poseLm = null, mpCore = null;
+const mpVision = () => mpCore ??= (async () => {   // 라이브러리·wasm은 한 번만 받음
+  const v = await import(`${MP}/vision_bundle.mjs`);
+  return { v, fs: await v.FilesetResolver.forVisionTasks(`${MP}/wasm`) };
+})().catch(e => { mpCore = null; throw e; });
+async function autoPoints(){
+  if(!S.photo || !img.naturalWidth){ alert('먼저 사진을 올려주세요.'); return false; }
+  const btn = $('autoPts'), msg = $('autoMsg'), old = btn.textContent;
+  btn.disabled = true;
+  try{
+    if(!poseLm){
+      btn.textContent = '모델 받는 중…';
+      try{
+        const { v, fs } = await mpVision();
+        poseLm = await v.PoseLandmarker.createFromOptions(fs, {
+          baseOptions:{ modelAssetPath:'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task' },
+          runningMode:'IMAGE', numPoses:1
+        });
+      }catch(e){ throw new Error('인식 모델을 받지 못했어요'); }
+    }
+    btn.textContent = '분석 중…';
+    const L = poseLm.detect(img).landmarks?.[0];
+    if(!L) throw new Error('사진에서 사람을 찾지 못했어요. 머리부터 발끝까지 화면을 채운 정면 사진이 잘 돼요');
+    S.pts = posePoints(L, img.naturalWidth, img.naturalHeight);
+    btn.textContent = '정수리 찾는 중…';
+    S.pts.head = await headTop(img, L, S.pts.head);
+    save(); renderPts(); draw(); renderResult();
+    msg.textContent = '자동으로 찍었어요. 정수리·옆목점·허리·가랑이는 추정값이라 어긋나 보이면 드래그로 맞춰주세요.';
+    return true;
+  }catch(err){
+    msg.textContent = `자동 찍기 실패: ${err.message || err}. 사진에서 위치를 눌러 직접 찍으면 그대로 쓸 수 있어요.`;
+    return false;
+  }finally{ btn.disabled = false; btn.textContent = old; }
+}
+/* MediaPipe 관절점 → 이 프로그램의 기준점. 관절이 없는 점은 비율로 추정 */
+function posePoints(L, W, H){
+  const P = i => ({ x:L[i].x*W, y:L[i].y*H });
+  const [sl, sr] = [P(11), P(12)].sort((a,b) => a.x - b.x), sw = sr.x - sl.x;
+  const shY = (sl.y + sr.y)/2, cx = (sl.x + sr.x)/2, nose = P(0);
+  const [hl, hr] = [P(23), P(24)], hipY = (hl.y + hr.y)/2, torso = hipY - shY;
+  // 정면 사진에선 발끝이 카메라 쪽으로 나와 바닥보다 아래로 찍힘 → 뒤꿈치(29,30)로 바닥을 잡음.
+  // 뒤꿈치 점은 뒤꿈치 가운데(바닥 위 약 3cm)라, 뒤꿈치~발끝(31,32) 세로 길이의 1/4만큼 내림
+  const feet = [[29,31],[30,32]].map(([h,t]) => { const a = P(h); return { x:a.x, y:a.y + 0.25*Math.max(0, P(t).y - a.y) }; });
+  const footY = Math.max(...feet.map(f => f.y));
+  const wi = (L[15].visibility ?? 1) >= (L[16].visibility ?? 1) ? 15 : 16;
+  const r = v => ({ x:Math.round(v.x*10)/10, y:Math.round(v.y*10)/10 });
+  return {
+    head:  r({ x:nose.x, y:nose.y - 0.82*(shY - nose.y) }),
+    foot:  r({ x:(feet[0].x + feet[1].x)/2, y:footY }),
+    shL:   r({ x:sl.x - 0.075*sw, y:sl.y - 0.075*sw }),   // 관절 중심 → 어깨 끝
+    shR:   r({ x:sr.x + 0.075*sw, y:sr.y - 0.075*sw }),
+    neck:  r({ x:cx - 0.18*sw, y:shY - 0.25*sw }),
+    wrist: r(P(wi)),
+    waist: r({ x:cx, y:hipY - 0.2*torso }),
+    crotch:r({ x:(hl.x + hr.x)/2, y:hipY + 0.2*torso })
+  };
+}
+/* 정수리: 분할 마스크(1 머리카락·3 얼굴)의 맨 윗줄. 코 위 비율 추정은 머리 위 빈 공간에 찍히는 일이 많음.
+   얼굴 너비 안쪽 띠만 보고, 못 찾거나 코보다 아래·어깨~코 거리의 2배보다 위면 비율 추정값을 그대로 씀 */
+async function headTop(im, L, est){
+  try{
+    const W = im.naturalWidth, H = im.naturalHeight, nx = L[0].x*W, ny = L[0].y*H;
+    const shY = (L[11].y + L[12].y)/2*H, sw = Math.abs(L[11].x - L[12].x)*W;
+    const res = (await getSegmenter()).segment(im), m = res.categoryMask, cat = m.getAsUint8Array(), mw = m.width, mh = m.height;
+    const x0 = Math.max(0, Math.floor((nx - 0.35*sw)*mw/W)), x1 = Math.min(mw - 1, Math.ceil((nx + 0.35*sw)*mw/W));
+    let top = -1;
+    for(let y = 0; y < mh && top < 0; y++){
+      let n = 0; for(let i = x0; i <= x1; i++){ const c = cat[y*mw + i]; if(c === 1 || c === 3) n++; }
+      if(n >= 2) top = y;
+    }
+    m.close(); res.close?.();
+    const hy = top*H/mh;
+    if(top < 0 || hy > ny || hy < ny - 2*(shY - ny)) return est;
+    return { x:Math.round(nx*10)/10, y:Math.round(hy*10)/10 };
+  }catch(e){ return est; }
+}
+$('autoPts').onclick = () => autoPoints();
+function renderBar(){
+  const bar = $('bar');
+  if(pickIdx != null){
+    bar.className = 'bar pick';
+    bar.innerHTML = `<strong>${POINTS[pickIdx][1]}</strong> 위치를 사진에서 누르세요 ${pickOne?'':`(${pickIdx+1}/${POINTS.length})`} <button id="cancelPick">취소</button>`;
+    $('cancelPick').onclick = () => { pickIdx = null; renderBar(); };
+  } else {
+    bar.className = 'bar';
+    bar.innerHTML = '';
+  }
+}
+
+/* ===== 캔버스 ===== */
+const cv = $('cv'), ctx = cv.getContext('2d');
+const off = document.createElement('canvas'), octx = off.getContext('2d');
+const panel = document.createElement('canvas');
+let fit = 1, dpr = 1;
+const shownIdx = () => { const c = C(); return c.sizes.map((_,i) => i).filter(i => i === c.primary || c.sizes[i].show); };
+const isCompare = () => !!S.compare && shownIdx().length > 1;
+function layout(){
+  const has = S.photo && img.naturalWidth;
+  cv.style.display = has ? 'block' : 'none'; $('empty').style.display = has ? 'none' : 'block';
+  if(!has) return;
+  const n = isCompare() ? shownIdx().length : 1;
+  const st = $('stage'), W = st.clientWidth - 24, H = st.clientHeight - 24;
+  fit = Math.min(W/(img.naturalWidth*n), H/img.naturalHeight); dpr = window.devicePixelRatio || 1;
+  cv.style.width = img.naturalWidth*fit*n + 'px'; cv.style.height = img.naturalHeight*fit + 'px';
+  cv.width = Math.round(img.naturalWidth*fit*dpr)*n; cv.height = Math.round(img.naturalHeight*fit*dpr);
+  draw();
+}
+window.addEventListener('resize', layout);
+
+/* 실측 윤곽. scale = 이미지 1px → 캔버스 px, u = 화면 1px → 캔버스 px */
+function drawShape(t, sh, { fill, stroke, dash, lw, scale, u }){
+  const W = t.canvas.width, H = t.canvas.height, T = [scale,0,0,scale,0,0], px = u/scale;
+  if(off.width !== W || off.height !== H){ off.width = W; off.height = H; }
+  if(fill){
+    octx.setTransform(1,0,0,1,0,0); octx.clearRect(0,0,W,H); octx.setTransform(...T);
+    octx.fillStyle = fill; sh.paths.forEach(p => octx.fill(p));
+    t.save(); t.setTransform(1,0,0,1,0,0); t.globalAlpha = S.opacity; t.drawImage(off,0,0); t.restore();
+  }
+  if(!stroke) return;
+  // 합집합 외곽선: 굵게 그린 뒤 내부를 지워 바깥 절반만 남김
+  octx.setTransform(1,0,0,1,0,0); octx.clearRect(0,0,W,H); octx.setTransform(...T);
+  octx.strokeStyle = stroke; octx.lineWidth = lw*2*px; octx.setLineDash(dash ? [8*px, 5*px] : []); octx.lineJoin = 'round';
+  sh.paths.forEach(p => octx.stroke(p));
+  octx.globalCompositeOperation = 'destination-out'; sh.paths.forEach(p => octx.fill(p)); octx.globalCompositeOperation = 'source-over';
+  octx.lineWidth = lw*px; sh.lines.forEach(l => octx.stroke(l));
+  octx.setLineDash([]);
+  t.save(); t.setTransform(1,0,0,1,0,0); t.drawImage(off,0,0); t.restore();
+}
+
+/* 한 장면: only = 이 사이즈만(비교·저장용), null = 화면처럼 전부 */
+function renderScene(t, scale, u, { only = null, pts = false } = {}){
+  t.setTransform(1,0,0,1,0,0); t.clearRect(0,0,t.canvas.width,t.canvas.height);
+  t.setTransform(scale,0,0,scale,0,0); t.drawImage(img,0,0);
+  const b = base(), c = C(), sty = o => Object.assign({ scale, u }, o);
+  // 겹쳐 입는 순서: 바지 → 상의 → 아우터. 지금 탭은 윤곽까지, 나머지는 '같이 입기'일 때 옷만
+  if(b) for(const oc of ['pants','top','outer']){
+    if(oc !== S.cat){
+      if(!S.layer) continue;
+      const cc = S.cats[oc], pr = cc.sizes[cc.primary], sh = pr && shapeOfCat(oc, pr.v, b);
+      if(sh && !drawGarmentPhoto(t, sh, oc)) drawShape(t, sh, sty({ fill:cc.color }));
+      continue;
+    }
+    if(only == null && S.outline !== false){
+      if(c.showRef){ const sh = shapeOf(c.ref, b); if(sh) drawShape(t, sh, sty({ stroke:'#444', dash:true, lw:2 })); }
+      c.sizes.forEach((r,i) => {
+        if(i === c.primary || !r.show) return;
+        const sh = shapeOf(r.v, b); if(sh) drawShape(t, sh, sty({ stroke:SIZE_COLORS[i%SIZE_COLORS.length], lw:2 }));
+      });
+    }
+    const pi = only ?? c.primary, pr = c.sizes[pi];
+    if(pr){
+      const sh = shapeOf(pr.v, b);
+      if(sh){
+        const photo = drawGarmentPhoto(t, sh);
+        drawShape(t, sh, sty({ fill: photo ? null : c.color, stroke: S.outline === false && photo ? null : SIZE_COLORS[pi%SIZE_COLORS.length], lw: photo ? 1.5 : 2.5, dash: photo }));
+      }
+    }
+  }
+  if(pts){
+    const k = scale/u;
+    t.setTransform(u,0,0,u,0,0); t.font = '11px system-ui,sans-serif';
+    POINTS.forEach(([key,n]) => {
+      const q = S.pts[key]; if(!q) return;
+      const x = q.x*k, y = q.y*k;
+      t.beginPath(); t.arc(x,y,5,0,Math.PI*2); t.fillStyle = '#ffde3b'; t.fill(); t.strokeStyle = '#000'; t.lineWidth = 1.5; t.stroke();
+      const s = n.split(' (')[0]; t.lineWidth = 3; t.strokeStyle = '#fff'; t.strokeText(s, x+8, y+4); t.fillStyle = '#000'; t.fillText(s, x+8, y+4);
+    });
+  }
+}
+function sizeLabel(t, text, x, u, color){
+  t.setTransform(1,0,0,1,0,0); t.font = `bold ${15*u}px system-ui,sans-serif`;
+  const w = t.measureText(text).width + 18*u;
+  t.fillStyle = 'rgba(255,255,255,.9)'; t.fillRect(x + 8*u, 8*u, w, 26*u);
+  t.fillStyle = color; t.fillText(text, x + 17*u, 27*u);
+}
+
+function draw(){
+  inseamCheck(); photoMeasure();
+  if(!S.photo || !img.naturalWidth) return;
+  const idx = isCompare() ? shownIdx() : [null], pw = Math.round(img.naturalWidth*fit*dpr), sc = fit*dpr;
+  if(cv.width !== pw*idx.length) return layout();
+  if(idx.length === 1) return renderScene(ctx, sc, dpr, { pts: S.showPts !== false });
+  panel.width = pw; panel.height = cv.height;
+  const pc = panel.getContext('2d'), c = C();
+  ctx.setTransform(1,0,0,1,0,0); ctx.clearRect(0,0,cv.width,cv.height);
+  idx.forEach((i,j) => {
+    renderScene(pc, sc, dpr, { only:i });
+    ctx.setTransform(1,0,0,1,0,0); ctx.drawImage(panel, j*pw, 0);
+    sizeLabel(ctx, c.sizes[i].label || '?', j*pw, dpr, SIZE_COLORS[i%SIZE_COLORS.length]);
+  });
+}
+
+/* 결과 이미지 저장 (원본 해상도, 기준점 제외) */
+$('saveImg').onclick = () => {
+  if(!S.photo || !img.naturalWidth) return alert('먼저 사진을 올려주세요.');
+  const c = C(), idx = isCompare() ? shownIdx() : [null], iw = img.naturalWidth, ih = img.naturalHeight, u = Math.max(1.5, iw/700);
+  const out = document.createElement('canvas'); out.width = iw*idx.length; out.height = ih;
+  const o = out.getContext('2d'), pc = document.createElement('canvas'); pc.width = iw; pc.height = ih;
+  const labels = [];
+  idx.forEach((i,j) => {
+    renderScene(pc.getContext('2d'), 1, u, { only:i });
+    o.setTransform(1,0,0,1,0,0); o.drawImage(pc, j*iw, 0);
+    const li = i ?? c.primary, lab = c.sizes[li]?.label || '';
+    labels.push(lab); sizeLabel(o, lab, j*iw, u, SIZE_COLORS[li%SIZE_COLORS.length]);
+  });
+  out.toBlob(bl => {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(bl);
+    // 같이 입기면 입힌 옷을 모두 이름에 넣음 
+    const others = S.layer ? ['outer','top','pants'].filter(k => k !== S.cat && S.cats[k].sizes[S.cats[k].primary] && shapeOfCat(k, S.cats[k].sizes[S.cats[k].primary].v, base()))
+      .map(k => `${S.cats[k].name || CATS[k].name}${S.cats[k].sizes[S.cats[k].primary].label}`) : [];
+    const nm = [`${c.name || CATS[S.cat].name}${labels.join('_')}`, ...others].join('+');
+    a.download = `시착-${nm.replace(/[\\/:*?"<>|]/g,'')}.png`;
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    toast(`'${a.download}'로 저장했어요 (다운로드 폴더). 얼굴이 나온 사진이니 공유할 때 주의하세요.`);
+  });
+  draw();
+};
+let toastT = 0;
+function toast(msg){ const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 4000); }
+$('cmp').onchange = e => { S.compare = e.target.checked; save(); layout(); };
+$('showPts').onchange = e => { S.showPts = e.target.checked; save(); draw(); };
+$('layer').onchange = e => { S.layer = e.target.checked; save(); draw(); };
+$('outline').onchange = e => { S.outline = e.target.checked; save(); draw(); };
+
+/* ===== 옷 사진 입히기 ===== */
+const gcv = $('gcv'), gctx = gcv.getContext('2d'), gImgs = {}, cuts = {};
+let gCut = null;   // 지금 탭의 옷 사진(배경 지운 것)
+const TOP_G = ['사진 왼쪽 어깨 봉제선','사진 오른쪽 어깨 봉제선','밑단 가운데','사진 왼쪽 겨드랑이','사진 왼쪽 소매 끝(가운데)','사진 오른쪽 겨드랑이','사진 오른쪽 소매 끝(가운데)'];
+const G_PTS = { top:TOP_G, outer:TOP_G, pants:['사진 왼쪽 허리 끝','사진 오른쪽 허리 끝','밑단 (한쪽 다리 끝)'] };
+const G_REQ = 3;   // 앞의 3점은 필수, 나머지(소매)는 선택
+/* g = { img: 지금 쓰는 사진, src: 자동 오려내기 전 원본(복원 브러시용), p: 점, tol: 흰 배경 지우기,
+         strokes: [{m:'erase'|'restore', r, pts:[{x,y}]}] } */
+const srcImgs = {}, baseCache = new WeakMap();
+const loadImg = (map, cat, src) => new Promise(ok => {
+  const im = map[cat] || (map[cat] = new Image());
+  if(im.src === src && im.complete) return ok(im);
+  im.onload = () => ok(im); im.src = src;
+});
+async function loadG(cat = S.cat){
+  const g = S.cats[cat].g;
+  if(!g || !g.img){ cuts[cat] = null; if(cat === S.cat){ gCut = null; renderG(); } draw(); return; }
+  const [im, src] = await Promise.all([loadImg(gImgs, cat, g.img), loadImg(srcImgs, cat, g.src || g.img)]);
+  if(S.cats[cat].g !== g) return;   // 그사이 바뀜
+  cuts[cat] = cutG(im, src, g, cat);
+  if(cat === S.cat){ gCut = cuts[cat]; renderG(); }
+  draw();
+}
+function loadAllG(){ Object.keys(CATS).forEach(k => loadG(k)); }
+function refreshCut(){   // 브러시·점 변경 후 다시 합성(흰 배경 지우기 결과는 캐시)
+  const g = C().g; if(!g || !gImgs[S.cat] || !srcImgs[S.cat]) return;
+  cuts[S.cat] = gCut = cutG(gImgs[S.cat], srcImgs[S.cat], g, S.cat); renderG(); draw();
+}
+function cutG(im, srcIm, g, cat){
+  const base = cutBase(im, g), w = base.width, h = base.height;
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d'); x.drawImage(base, 0, 0);
+  for(const st of g.strokes || []){
+    const path = new Path2D(); st.pts.forEach((q,i) => i ? path.lineTo(q.x,q.y) : path.moveTo(q.x,q.y));
+    if(st.pts.length === 1) path.lineTo(st.pts[0].x + 0.1, st.pts[0].y);
+    if(st.m === 'erase'){
+      x.globalCompositeOperation = 'destination-out'; x.lineCap = x.lineJoin = 'round'; x.lineWidth = st.r*2; x.stroke(path);
+      x.globalCompositeOperation = 'source-over';
+    } else {   // 복원: 붓 자국 모양으로 원본을 다시 그림
+      const m = document.createElement('canvas'); m.width = w; m.height = h;
+      const mx = m.getContext('2d'); mx.lineCap = mx.lineJoin = 'round'; mx.lineWidth = st.r*2; mx.stroke(path);
+      mx.globalCompositeOperation = 'source-in'; mx.drawImage(srcBase(srcIm, g), 0, 0, w, h);
+      x.drawImage(m, 0, 0);
+    }
+  }
+  // 범위 자르기: 상의는 밑단 아래(몸통 폭 안쪽), 바지는 허리 위를 지움 → 같이 찍힌 다른 옷 제거
+  const p = g.p || [], pad = 0.012*h;
+  if(p.length >= 3){
+    if(cat === 'pants'){ const top = Math.min(p[0].y, p[1].y) - pad; if(top > 0) x.clearRect(0, 0, w, top); }
+    else {
+      const xs = p.length >= 7 ? [p[3].x, p[5].x] : [p[0].x, p[1].x], bot = p[2].y + pad;
+      x.clearRect(Math.min(...xs), bot, Math.abs(xs[1] - xs[0]), h - bot);
+    }
+  }
+  return c;
+}
+/* 복원 브러시용 원본: 테두리와 이어진 흰 배경은 지운 상태 (자동 오려내기 전 원본에 흰 배경 지우기 적용) */
+const srcKeys = new WeakMap();
+function srcBase(srcIm, g){
+  let key = srcKeys.get(g); if(!key) srcKeys.set(g, key = {});
+  key.tol = g.src ? 30 : g.tol;   // 자동 오려내기 전 원본이면 기본값, 아니면 지금 슬라이더 값
+  return cutBase(srcIm, key);
+}
+function cutBase(gImg, g){   // 테두리에서 시작해 배경색과 비슷한 픽셀을 투명하게 (결과 캐시)
+  const hit = baseCache.get(g);
+  if(hit && hit.tol === g.tol && hit.src === gImg.src) return hit.canvas;
+  const w = gImg.naturalWidth, h = gImg.naturalHeight;
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d'); x.drawImage(gImg, 0, 0);
+  baseCache.set(g, { tol:g.tol, src:gImg.src, canvas:c });
+  if(g.tol > 0){
+    const d = x.getImageData(0,0,w,h), a = d.data, bg = [a[0],a[1],a[2]], lim = g.tol*g.tol*3;
+    const seen = new Uint8Array(w*h), st = [];
+    for(let i=0;i<w;i++) st.push(i, (h-1)*w+i);
+    for(let j=0;j<h;j++) st.push(j*w, j*w+w-1);
+    while(st.length){
+      const i = st.pop(); if(seen[i]) continue; seen[i] = 1;
+      const o = i*4, dr = a[o]-bg[0], dg = a[o+1]-bg[1], db = a[o+2]-bg[2];
+      if(dr*dr + dg*dg + db*db > lim) continue;
+      a[o+3] = 0; const px = i % w;
+      if(px > 0) st.push(i-1); if(px < w-1) st.push(i+1); if(i >= w) st.push(i-w); if(i < w*(h-1)) st.push(i+w);
+    }
+    x.putImageData(d, 0, 0);
+  }
+  return c;
+}
+function renderG(){
+  const g = C().g, names = G_PTS[S.cat], has = !!(g && g.img && gCut);
+  gcv.style.display = has ? 'block' : 'none'; $('gCtl').style.display = has ? 'block' : 'none';
+  if(!has){ $('gGuide').innerHTML = ''; $('gHint').textContent = '쇼핑몰 옷 사진을 올리세요. 흰 배경에 옷만 있는 사진은 자동으로 배경이 지워지고, 모델이 입은 사진은 "옷만 자동으로 남기기"를 누르세요.'; return; }
+  const n = (g.p || []).length;
+  $('gGuide').innerHTML = n < names.length ? guideSvg(S.cat, n) : '';
+  $('gHint').textContent =
+    n < G_REQ ? `아래 옷 사진에서 ${names[n]}을(를) 클릭하세요 (${n+1}/${names.length})`
+    : n < names.length ? `입혔어요. 소매를 내 팔 각도에 맞추려면 이어서 ${names[n]}을(를) 클릭하세요 (${n+1}/${names.length}, 선택)`
+    : names.length > G_REQ ? '어깨·총장에 맞추고 소매를 내 팔 각도로 돌려 입혔어요. 팔이 곧게 펴진 상품 사진일수록 자연스러워요.' : '실측 허리·총장에 맞춰 입혔어요.';
+  if(n) $('gHint').textContent += ' · 찍은 점은 끌어서 옮기고, 되돌리기로 하나씩 지울 수 있어요.';
+  if(!S.photo) $('gHint').textContent += ' (내 전신 사진을 올리면 입혀진 모습이 보여요)';
+  $('gTol').value = g.tol;
+  const W = gcv.clientWidth || 360, k = W / gCut.width;
+  gcv.width = W * dpr; gcv.height = gCut.height * k * dpr; gcv.style.height = gCut.height * k + 'px';
+  gctx.setTransform(k*dpr,0,0,k*dpr,0,0); gctx.clearRect(0,0,gCut.width,gCut.height); gctx.drawImage(gCut,0,0);
+  (g.p || []).forEach((q,i) => {
+    gctx.beginPath(); gctx.arc(q.x, q.y, 6/k, 0, Math.PI*2); gctx.fillStyle = '#ffde3b'; gctx.fill();
+    gctx.lineWidth = 2/k; gctx.strokeStyle = '#000'; gctx.stroke();
+    gctx.font = `${12/k}px sans-serif`; gctx.fillStyle = '#000'; gctx.fillText(String(i+1), q.x + 8/k, q.y + 4/k);
+  });
+}
+$('gSec').addEventListener('toggle', () => { if($('gSec').open) renderG(); });   // 접혀 있으면 폭을 몰라 다시 그림
+/* 점 찍는 위치 예시 그림 (다음에 찍을 점을 빨갛게) */
+function guideSvg(cat, next){
+  const top = [[30,14],[90,14],[60,96],[34,40],[14,80],[86,40],[106,80]], pants = [[38,10],[82,10],[48,104]];
+  const pts = cat === 'pants' ? pants : top;
+  const body = cat === 'pants'
+    ? '<path d="M38 10 H82 L88 104 H66 L60 50 L54 104 H32 Z" fill="#ddd" stroke="#999"/>'
+    : '<path d="M46 8 Q60 16 74 8 L90 14 L110 80 L100 84 L86 44 L86 96 H34 L34 44 L20 84 L10 80 L30 14 Z" fill="#ddd" stroke="#999"/>';
+  return `<svg viewBox="0 0 120 112" width="120" height="112" style="float:right;margin:0 0 4px 8px">${body}`
+    + pts.map(([x,y],i) => `<circle cx="${x}" cy="${y}" r="${i===next?6:4}" fill="${i===next?'#dc2626':i<next?'#16a34a':'#fff'}" stroke="#333"/><text x="${x+7}" y="${y+4}" font-size="9">${i+1}</text>`).join('')
+    + '</svg>';
+}
+/* 몸통: 가로 = 어깨(허리) 두 점, 세로 = 밑단 점 → 실측 총장
+   소매(7점일 때): 몸통에서 잘라내 어깨 봉제선을 축으로 내 팔 방향·실측 소매길이에 맞춰 회전 */
+function drawGarmentPhoto(t, sh, cat = S.cat){
+  const g = S.cats[cat].g, gCut = cuts[cat], anchor = sh.anchor, hemY = sh.info.hemY;
+  if(!g || !gCut || !g.p || g.p.length < G_REQ || !anchor) return false;
+  const [a, b2] = g.p.slice(0,2).sort((p,q) => p.x - q.x), [A, B] = [...anchor].sort((p,q) => p.x - q.x);
+  const ay = (a.y + b2.y)/2, Ay = (A.y + B.y)/2, hem = g.p[2];
+  const sx = (B.x - A.x) / ((b2.x - a.x) || 1), sy = (hemY - Ay) / ((hem.y - ay) || 1);
+  const torso = () => { t.translate((A.x + B.x)/2, Ay); t.scale(sx, sy); t.translate(-(a.x + b2.x)/2, -ay); };
+  const sl = g.p.length >= 7 && sh.sleeves;
+  if(cat === 'pants'){ t.save(); torso(); t.drawImage(gCut, 0, 0); t.restore(); return true; }
+  const Hg = gCut.height, Wg = gCut.width;
+  let clipG = null;
+  if(sl){
+    const [pitL, cufL, pitR, cufR] = g.p.slice(3,7);
+    // 몸통 옆이 비지 않게 소매를 조금 남긴 채로 깔고(겨드랑이~소매 중간), 그 위에 돌린 소매를 얹음
+    const wL = (pitL.x - Math.min(a.x, cufL.x)) * 0.6, wR = (Math.max(b2.x, cufR.x) - pitR.x) * 0.6;
+    clipG = [{x:a.x,y:0},{x:b2.x,y:0},b2,{x:pitR.x+wR,y:pitR.y},{x:pitR.x+wR,y:hem.y},{x:pitL.x-wL,y:hem.y},{x:pitL.x-wL,y:pitL.y},a];
+  }
+  drawTorsoWarp(t, gCut, g, sh, { a, b2, ay, A, B, Ay, sx, sy, hem, clipG });
+  if(!sl) return true;
+  const [pitL, cufL, pitR, cufR] = g.p.slice(3,7);
+  for(const [sg, pit, cuf, tg, edge] of [[a,pitL,cufL,sl.L,0],[b2,pitR,cufR,sl.R,Wg]]){
+    if(!tg.end) continue;
+    const v = { x:cuf.x-sg.x, y:cuf.y-sg.y }, V = { x:tg.end.x-tg.seam.x, y:tg.end.y-tg.seam.y };
+    const k = Math.hypot(V.x,V.y) / (Math.hypot(v.x,v.y) || 1), ang = Math.atan2(V.y,V.x) - Math.atan2(v.y,v.x);
+    t.save(); t.translate(tg.seam.x, tg.seam.y); t.rotate(ang); t.scale(k, k); t.translate(-sg.x, -sg.y);
+    const cutY = Math.min(Hg, cuf.y + 0.03*Hg);   // 소매 끝 아래(같이 찍힌 바지·손)는 버림
+    t.clip(poly([{x:edge,y:0},{x:sg.x,y:0},sg,pit,{x:pit.x,y:cutY},{x:edge,y:cutY}]));
+    t.drawImage(gCut, 0, 0); t.restore();
+  }
+  return true;
+}
+/* 상의 몸통 변형: 옷 사진을 작은 조각으로 나눠 그림
+   - 가로: 어깨 줄은 어깨너비 비율, 겨드랑이 줄은 실측 가슴(입었을 때 정면에서 보이는 폭 ≈ 단면 × 0.72), 밑단 줄은 실측 밑단 비율
+   - 세로: 옷 윗선이 내 어깨선(옆목점~어깨 끝)보다 낮으면 그만큼 끌어올림 → 어깨 맨살이 비치지 않게 */
+const ptInPoly = (x, y, P) => { let c = false; for(let i = 0, j = P.length-1; i < P.length; j = i++){
+  if((P[i].y > y) !== (P[j].y > y) && x < (P[j].x-P[i].x)*(y-P[i].y)/(P[j].y-P[i].y) + P[i].x) c = !c; } return c; };
+function colTops(c){   // 열마다 처음 불투명한 y
+  if(c._tops) return c._tops;
+  const w = c.width, h = c.height, a = c.getContext('2d').getImageData(0,0,w,h).data, top = new Int32Array(w).fill(h);
+  for(let x = 0; x < w; x++) for(let y = 0; y < h; y++) if(a[(y*w + x)*4 + 3] > 60){ top[x] = y; break; }
+  return c._tops = top;
+}
+function drawTorsoWarp(t, gCut, g, sh, m){
+  const { a, b2, ay, A, B, Ay, sx, sy, hem, clipG } = m, v = sh.v || {}, b = base(), p = S.pts;
+  const W = gCut.width, H = gCut.height, acx = (a.x + b2.x)/2, Acx = (A.x + B.x)/2;
+  const pit = g.p.length >= 7 ? { y:(g.p[3].y + g.p[5].y)/2, w:Math.abs(g.p[5].x - g.p[3].x) } : null;
+  const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+  const sxc = pit && v.chest ? clamp(v.chest*0.72*b.s / pit.w, sx*0.9, sx*1.15) : sx;
+  const sxh = sxc * ((v.hem || v.chest) / (v.chest || 1) || 1);
+  const pitY = pit ? pit.y : ay + (hem.y - ay)*0.3;
+  const sxr = y => y <= ay ? sx : y <= pitY ? sx + (sxc - sx)*(y - ay)/((pitY - ay) || 1) : sxc + (sxh - sxc)*Math.min(1, (y - pitY)/((hem.y - pitY) || 1));
+  const baseY = y => Ay + (y - ay)*sy;
+  // 어깨 끌어올리기(열마다)
+  const T = 10, cols = Math.ceil(W/T), tops = colTops(gCut), lift = new Float32Array(cols);
+  if(p.neck && p.shL && p.shR){
+    const nh = Math.abs(p.neck.x - b.cx) + 1.5*b.s, collarY = ay - 0.08*(hem.y - ay);
+    for(let i = 0; i < cols; i++){
+      let yt = H; for(let x = i*T; x < Math.min(W, i*T + T); x++) yt = Math.min(yt, tops[x]);
+      if(yt >= pitY || yt < collarY) continue;   // 카라처럼 어깨선보다 훨씬 위로 솟은 열은 제외
+      const X = Acx + (i*T + T/2 - acx)*sxr(yt), k = X < b.cx ? -1 : 1, tip = k < 0 ? p.shL : p.shR, d = Math.abs(X - b.cx), td = Math.abs(tip.x - b.cx);
+      if(d < nh || d > td) continue;
+      const line = p.neck.y + (tip.y - p.neck.y)*(d - nh)/((td - nh) || 1) - 0.8*b.s;
+      lift[i] = clamp(baseY(yt) - line, 0, 6*b.s);
+    }
+    const sm = Float32Array.from(lift, (_, i) => { let s = 0, n = 0; for(let j = i-2; j <= i+2; j++) if(j >= 0 && j < cols){ s += lift[j]; n++; } return s/n; });
+    lift.set(sm);
+  }
+  // 이웃 조각이 경계를 정확히 공유하도록: 가로 위치는 조각 줄의 가운데 높이로, 세로 위치는 조각 열 기준으로 계산
+  const FX = (x, y) => Acx + (x - acx)*sxr(y);
+  const FY = (i, y) => {
+    const top = Math.min(tops[Math.min(W-1, i*T + (T>>1))], pitY - 1);
+    const f = y >= pitY ? 0 : clamp((pitY - y)/((pitY - top) || 1), 0, 1);
+    return baseY(y) - lift[i]*f;
+  };
+  for(let i = 0; i < cols; i++){
+    const x0 = i*T, x1 = Math.min(W, x0 + T);
+    for(let y0 = Math.max(0, Math.floor(tops[x0] / T)*T - T); y0 < H; y0 += T){
+      const y1 = Math.min(H, y0 + T), ym = (y0 + y1)/2;
+      if(clipG && !ptInPoly((x0+x1)/2, ym, clipG)) continue;
+      const X0 = FX(x0, ym), X1 = FX(x1, ym), Y0 = FY(i, y0), Y1 = FY(i, y1);
+      t.drawImage(gCut, x0, y0, x1-x0, y1-y0, X0, Y0, X1-X0 + 1, Y1-Y0 + 1);
+    }
+  }
+}
+function toCloth(t){   // 옷 사진을 긴 변 900px JPEG로
+  const k = Math.min(1, 900 / Math.max(t.width, t.height));
+  const c = document.createElement('canvas'); c.width = t.width*k; c.height = t.height*k;
+  const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0,0,c.width,c.height); x.drawImage(t,0,0,c.width,c.height);
+  return c.toDataURL('image/jpeg', 0.9);
+}
+$('gFile').onchange = e => {
+  const f = e.target.files[0]; if(!f) return;
+  const fr = new FileReader();
+  fr.onload = () => {
+    const t = new Image();
+    t.onload = () => {
+      C().g = { img:toCloth(t), p:[], tol:30 };
+      save(); loadG();
+    };
+    t.onerror = () => alert('이 사진 파일은 열 수 없어요. JPG나 PNG로 바꿔서 올려 주세요.');
+    t.src = fr.result;
+  };
+  fr.readAsDataURL(f); e.target.value = '';
+};
+/* 옷 사진 위 조작: 점 찍기 / 지우개 / 복원 */
+const gMode = () => document.querySelector('input[name=gmode]:checked').value;
+const gPos = e => { const r = gcv.getBoundingClientRect(), k = r.width / gCut.width; return { x:(e.clientX - r.left)/k, y:(e.clientY - r.top)/k, k }; };
+let gStroke = null, gRaf = 0, gDrag = -1;
+gcv.addEventListener('pointerdown', e => {
+  const g = C().g; if(!g || !gCut) return;
+  const q = gPos(e);
+  if(gMode() === 'pts'){
+    g.p ??= [];
+    const hit = g.p.findIndex(p => Math.hypot(p.x - q.x, p.y - q.y) < 10/q.k);   // 찍은 점 근처면 끌기
+    if(hit >= 0){ gDrag = hit; gcv.setPointerCapture(e.pointerId); return; }
+    if(g.p.length >= G_PTS[S.cat].length) return;
+    g.p.push({ x:q.x, y:q.y }); (g.hist ??= []).push('p'); save(); refreshCut(); renderSteps(); return;
+  }
+  gStroke = { m:gMode(), r:+$('gBrush').value / 2 / q.k, pts:[{ x:q.x, y:q.y }] };
+  (g.strokes ??= []).push(gStroke); (g.hist ??= []).push('s'); gcv.setPointerCapture(e.pointerId); refreshCut();
+});
+gcv.addEventListener('pointermove', e => {
+  if(gDrag >= 0){ const q = gPos(e); C().g.p[gDrag] = { x:q.x, y:q.y }; if(!gRaf) gRaf = requestAnimationFrame(() => { gRaf = 0; refreshCut(); }); return; }
+  if(!gStroke) return;
+  const q = gPos(e); gStroke.pts.push({ x:Math.round(q.x*10)/10, y:Math.round(q.y*10)/10 });
+  if(!gRaf) gRaf = requestAnimationFrame(() => { gRaf = 0; refreshCut(); });
+});
+gcv.addEventListener('pointerup', () => { if(gDrag >= 0 || gStroke){ gDrag = -1; gStroke = null; save(); refreshCut(); } });
+$('gUndo').onclick = () => {   // 점·붓질을 찍은 순서대로 하나씩 되돌림
+  const g = C().g; if(!g) return;
+  const last = g.hist?.pop() ?? (g.strokes?.length ? 's' : g.p?.length ? 'p' : null);
+  if(last === 'p') g.p.pop(); else if(last === 's') g.strokes?.pop(); else return;
+  save(); refreshCut();
+};
+document.querySelectorAll('input[name=gmode]').forEach(r => r.onchange = () => gcv.style.cursor = gMode() === 'pts' ? 'crosshair' : 'cell');
+
+/* 옷만 자동으로 남기기: MediaPipe 다중 분할(0 배경·1 머리카락·2 몸 피부·3 얼굴·4 옷·5 기타)에서 '옷'만 남김 */
+let segmenter = null, segWait = null, gPrev = null;
+const getSegmenter = () => segWait ??= makeSegmenter().catch(e => { segWait = null; throw e; });   // 동시에 불러도 한 번만 받음
+async function makeSegmenter(){
+  if(!segmenter){
+    const { v, fs } = await mpVision();
+    segmenter = await v.ImageSegmenter.createFromOptions(fs, {
+      baseOptions:{ modelAssetPath:'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/1/selfie_multiclass_256x256.tflite' },
+      runningMode:'IMAGE', outputCategoryMask:true, outputConfidenceMasks:false
+    });
+  }
+  return segmenter;
+}
+$('gAuto').onclick = async () => {
+  const g = C().g; if(!g) return;
+  const btn = $('gAuto'), msg = $('gAutoMsg'); btn.disabled = true;
+  try{
+    if(!segmenter) msg.textContent = '모델 받는 중…';
+    await getSegmenter().catch(() => { throw new Error('오려내기 모델을 받지 못했어요. 흰 배경 사진을 쓰거나 지우개로 직접 지워 주세요.'); });
+    msg.textContent = '분석 중…';
+    g.src ??= g.img;
+    const src = await loadImg(srcImgs, S.cat, g.src), w = src.naturalWidth, h = src.naturalHeight;
+    const res = segmenter.segment(src), mask = res.categoryMask, cat = mask.getAsUint8Array(), mw = mask.width, mh = mask.height;
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const x = c.getContext('2d'); x.drawImage(src, 0, 0);
+    const d = x.getImageData(0, 0, w, h), a = d.data, keep = new Uint8Array(w*h);
+    for(let y = 0; y < h; y++) for(let i = 0; i < w; i++) keep[y*w + i] = cat[Math.floor(y*mh/h)*mw + Math.floor(i*mw/w)] === 4 ? 1 : 0;
+    for(let y = 0; y < h; y++) for(let i = 0; i < w; i++){   // 경계 1px 깎기 → 배경색 테두리 제거
+      const j = y*w + i;
+      if(!keep[j] || !keep[j-1] || !keep[j+1] || !keep[j-w] || !keep[j+w]) a[j*4 + 3] = 0;
+    }
+    mask.close(); res.close?.();
+    x.putImageData(d, 0, 0);
+    gPrev = { g, img:g.img, tol:g.tol, strokes:g.strokes, hist:g.hist };
+    Object.assign(g, { img:c.toDataURL('image/png'), tol:0, strokes:[], hist:[] });
+    save(); await loadG();
+    msg.innerHTML = '남은 얼룩은 지우개로, 지워진 부분(흰 카라 등)은 복원으로 다듬으세요. <button id="gAutoUndo">자동 전으로</button>';
+    $('gAutoUndo').onclick = () => { if(gPrev?.g !== C().g) return; const { g:pg, ...o } = gPrev; Object.assign(pg, o); gPrev = null; msg.textContent = '자동 오려내기 전으로 돌렸어요.'; save(); loadG(); };
+  }catch(err){ msg.textContent = err.message || String(err); }
+  finally{ btn.disabled = false; }
+};
+$('gTol').oninput = e => { C().g.tol = +e.target.value; save(); loadG(); };
+$('gRepick').onclick = () => { const g = C().g; g.p = []; g.hist = (g.hist || []).filter(x => x !== 'p'); save(); refreshCut(); };
+$('gClear').onclick = () => { C().g = null; save(); loadG(); };
+
+/* 클릭·드래그 */
+let dragKey = null;
+const toImg = e => { const r = cv.getBoundingClientRect(); return { x:(e.clientX - r.left)/fit, y:(e.clientY - r.top)/fit }; };
+cv.addEventListener('pointerdown', e => {
+  if(isCompare()) return;
+  const q = toImg(e);
+  if(pickIdx != null){
+    S.pts[POINTS[pickIdx][0]] = q;
+    pickIdx = (pickOne || pickIdx === POINTS.length-1) ? null : pickIdx + 1;
+    save(); renderBar(); renderPts(); draw(); renderResult(); return;
+  }
+  let best = null, bd = (e.pointerType === 'touch' ? 26 : 14)/fit;
+  for(const [k] of POINTS){ const p = S.pts[k]; if(!p) continue; const d = Math.hypot(p.x-q.x, p.y-q.y); if(d < bd){ bd = d; best = k; } }
+  if(best){ dragKey = best; cv.setPointerCapture(e.pointerId); }
+});
+cv.addEventListener('pointermove', e => {
+  if(dragKey){ S.pts[dragKey] = toImg(e); draw(); }
+  else cv.style.cursor = pickIdx != null ? 'crosshair' : 'default';
+});
+cv.addEventListener('pointerup', () => { if(dragKey){ dragKey = null; save(); renderResult(); } });
+
+/* ===== 좁은 화면 ===== */
+const narrow = () => matchMedia('(max-width:900px)').matches;
+const holdTouch = (el, hit) => el.addEventListener('touchstart', e => { const t = e.touches[0]; if(e.touches.length === 1 && hit(t)) e.preventDefault(); }, { passive:false });   // 점을 잡았을 때만 화면 밀기를 막음
+holdTouch(cv, t => pickIdx == null && !isCompare() && S.showPts !== false && (q => POINTS.some(([k]) => S.pts[k] && Math.hypot(S.pts[k].x - q.x, S.pts[k].y - q.y) < 26/fit))(toImg(t)));
+holdTouch(gcv, t => { const g = C().g; if(!g || !gCut) return false; if(gMode() !== 'pts') return true; const q = gPos(t); return (g.p || []).some(p => Math.hypot(p.x - q.x, p.y - q.y) < 10/q.k); });
+
+/* ===== 시작 ===== */
+renderAll(); layout();
+loadState().then(d => { S = d; if(S.photo) img.src = S.photo; renderAll(); layout(); });
+</script>
+</body>
+</html>
