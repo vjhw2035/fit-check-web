@@ -1,5 +1,6 @@
 // 새 크롬 프로필로 처음부터 끝까지 눌러 보고, 그동안의 네트워크 요청을 모두 적음.
 // 실행: node tests/check.mjs <사람 전신 사진.jpg> [화면 그림을 둘 폴더]   (Node 22 이상, 크롬 필요. 사진은 이 레포에 없음)
+// 공개된 주소를 보려면 환경 변수 SITE에 주소를 넣음
 import { spawn } from 'node:child_process'; import fs from 'node:fs'; import http from 'node:http'; import os from 'node:os'; import path from 'node:path';
 const ROOT = path.resolve(import.meta.dirname, '..'), PHOTO = path.resolve(process.argv[2]), OUT = process.argv[3], SUB = '/fit-check-web/';
 const CHROME = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe', sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -8,7 +9,7 @@ const srv = http.createServer((q, r) => {   // GitHub Pages처럼 하위 경로�
   const u = q.url.split('?')[0], f = path.join(ROOT, u === SUB ? 'index.html' : u.slice(SUB.length));
   if(!u.startsWith(SUB) || !fs.existsSync(f) || !fs.statSync(f).isFile()){ r.writeHead(404); return r.end(); }
   r.writeHead(200, { 'content-type':TYPE[path.extname(f)] || 'text/plain' }); r.end(fs.readFileSync(f)); }).listen(0, '127.0.0.1');
-await new Promise(r => srv.on('listening', r)); const URL0 = `http://127.0.0.1:${srv.address().port}${SUB}`;
+await new Promise(r => srv.on('listening', r)); const URL0 = process.env.SITE || `http://127.0.0.1:${srv.address().port}${SUB}`;
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fcw-')), ch = spawn(CHROME, ['--headless=new','--remote-debugging-port=0','--user-data-dir=' + dir,'--no-first-run','--window-size=1400,900','about:blank'], { stdio:'ignore' });
 let port; for(let i = 0; i < 80 && !port; i++){ await sleep(150); try{ port = fs.readFileSync(path.join(dir, 'DevToolsActivePort'), 'utf8').split('\n')[0]; }catch{} }
 let bad = 0; const ok = (c, what, x = '') => { if(!c) bad++; console.log(c ? '통과' : '실패', what, x); };
